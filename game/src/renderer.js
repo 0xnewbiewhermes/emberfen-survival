@@ -3,6 +3,9 @@
 import { BUILD_BLUEPRINTS, RESOURCE_META, WORLD_CONFIG } from './config.js';
 import { sampleTerrainElevation } from './world.js';
 import { canPlaceStructure, getPlacementPoint } from './building.js';
+import { screenToWorld } from './camera.js';
+import { renderOriginalCreature, renderPlayerRanger } from './creatureArt.js';
+import { createSpriteAtlas } from './spriteAtlas.js';
 
 export function createWorldRenderer(world) {
   // Pre-bake painterly terrain map at 1:4 scale for buttery 60fps organic ground textures
@@ -89,52 +92,116 @@ export function createWorldRenderer(world) {
     }
   }
   tctx.putImageData(img, 0, 0);
+  const atlas = createSpriteAtlas();
 
-  return { terrainCanvas, mapScale };
+  return { terrainCanvas, mapScale, atlas };
 }
 
 export function renderWorldTerrain(ctx, renderer, world, camera, time) {
+  const viewW = camera.width / camera.zoom;
+  const viewH = camera.height / camera.zoom;
   const sx = Math.max(0, camera.x / renderer.mapScale);
   const sy = Math.max(0, camera.y / renderer.mapScale);
-  const sw = camera.width / renderer.mapScale;
-  const sh = camera.height / renderer.mapScale;
+  const sw = viewW / renderer.mapScale;
+  const sh = viewH / renderer.mapScale;
 
   ctx.save();
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(renderer.terrainCanvas, sx, sy, sw, sh, 0, 0, camera.width, camera.height);
+  ctx.drawImage(renderer.terrainCanvas, sx, sy, sw, sh, 0, 0, viewW, viewH);
 
-  // Scenic weathered timber fen-dock jutting into the southern turquoise lagoon
-  const dockX = WORLD_CONFIG.centerX - 150 - camera.x;
-  const dockY = WORLD_CONFIG.centerY + 218 - camera.y;
-  if (dockX > -120 && dockX < camera.width + 120 && dockY > -120 && dockY < camera.height + 120) {
-    ctx.save();
-    ctx.translate(dockX, dockY);
-    // Shimmering water reflection streaks around dock
-    ctx.strokeStyle = 'rgba(180, 240, 248, 0.36)';
-    ctx.lineWidth = 1.6;
-    for (let r = 0; r < 4; r++) {
-      const rx = -34 + r * 24 + Math.sin(time * 2 + r) * 5;
-      ctx.beginPath();
-      ctx.moveTo(rx, 54 + r * 7);
-      ctx.lineTo(rx + 28, 54 + r * 7);
-      ctx.stroke();
+  // Tile seamless painterly grass/pebble brushstroke texture over terrain (eliminates flat vector look!)
+  const tile = renderer.atlas.groundTile;
+  const startTx = -(Math.floor(camera.x) % 256) - 256;
+  const startTy = -(Math.floor(camera.y) % 256) - 256;
+  for (let ty = startTy; ty < viewH + 256; ty += 256) {
+    for (let tx = startTx; tx < viewW + 256; tx += 256) {
+      ctx.drawImage(tile, tx, ty);
     }
-    // Dock timber planks
-    ctx.fillStyle = '#6f4c2c';
-    ctx.strokeStyle = '#281a0e';
-    ctx.lineWidth = 1.8;
-    for (let p = 0; p < 7; p++) {
-      ctx.fillRect(-24, p * 11, 48, 9);
-      ctx.strokeRect(-24, p * 11, 48, 9);
-    }
-    // Mooring pilings & coiled rope
-    ctx.fillStyle = '#4e331b';
-    for (const [px, py] of [[-24, 4], [24, 4], [-24, 68], [24, 68]]) {
+  }
+
+  // 2.5D Elevated Mossy Basalt Cliff Terrace + Foaming Cascade & Glowing Runed Waystone (north-west ridge)
+  const cliffX = WORLD_CONFIG.centerX - 310 - camera.x;
+  const cliffY = WORLD_CONFIG.centerY - 196 - camera.y;
+  if (cliffX > -320 && cliffX < viewW + 320 && cliffY > -180 && cliffY < viewH + 220) {
+    renderElevatedCliffLandmark(ctx, cliffX, cliffY, time);
+  }
+
+  // Secondary sunlit Waterfall Cliff Landmark on the eastern expedition ridge (for Day exploration chapter!)
+  const eastCliffX = WORLD_CONFIG.centerX + 490 - camera.x;
+  const eastCliffY = WORLD_CONFIG.centerY - 40 - camera.y;
+  if (eastCliffX > -320 && eastCliffX < viewW + 320 && eastCliffY > -220 && eastCliffY < viewH + 260) {
+    renderElevatedCliffLandmark(ctx, eastCliffX, eastCliffY, time + 1.3);
+  }
+
+  // Handcrafted cobblestone hearth courtyard & stepping-stone trail to the fen dock
+  const campX = WORLD_CONFIG.centerX - 82 - camera.x;
+  const campY = WORLD_CONFIG.centerY + 8 - camera.y;
+  if (campX > -260 && campX < viewW + 260 && campY > -260 && campY < viewH + 260) {
+    ctx.fillStyle = 'rgba(138, 126, 108, 0.42)';
+    ctx.strokeStyle = 'rgba(48, 42, 36, 0.38)';
+    ctx.lineWidth = 1.4;
+    for (let ring = 0; ring < 14; ring++) {
+      const a = (ring / 14) * Math.PI * 2 + 0.2;
+      const dist = ring % 2 === 0 ? 52 : 74;
       ctx.beginPath();
-      ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+      ctx.ellipse(campX + Math.cos(a) * dist, campY + Math.sin(a) * dist * 0.78, 13, 8.5, a * 0.3, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
+    // Stepping stones leading south from hearth to wooden pier
+    for (let st = 0; st < 6; st++) {
+      const stx = campX - 42 - st * 5 + Math.sin(st * 1.4) * 6;
+      const sty = campY + 76 + st * 22;
+      ctx.beginPath();
+      ctx.ellipse(stx, sty, 11, 7, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // Scenic weathered timber fen-dock jutting into the southern turquoise lagoon
+  const dockX = WORLD_CONFIG.centerX - 142 - camera.x;
+  const dockY = WORLD_CONFIG.centerY + 162 - camera.y;
+  if (dockX > -120 && dockX < viewW + 120 && dockY > -120 && dockY < viewH + 120) {
+    ctx.save();
+    ctx.translate(dockX, dockY);
+    // Warm golden lantern reflection + shimmering turquoise ripples on lagoon water
+    ctx.fillStyle = 'rgba(255, 206, 108, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(26, 78, 22, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(206, 250, 255, 0.56)';
+    ctx.lineWidth = 1.8;
+    for (let r = 0; r < 5; r++) {
+      const rx = -42 + r * 22 + Math.sin(time * 2 + r) * 5;
+      ctx.beginPath();
+      ctx.moveTo(rx, 54 + r * 8);
+      ctx.lineTo(rx + 34, 54 + r * 8);
+      ctx.stroke();
+    }
+    // Dock timber planks with woodgrain highlight
+    ctx.fillStyle = '#7c5531';
+    ctx.strokeStyle = '#26180c';
+    ctx.lineWidth = 1.8;
+    for (let p = 0; p < 7; p++) {
+      ctx.fillRect(-26, p * 11, 52, 9.5);
+      ctx.strokeRect(-26, p * 11, 52, 9.5);
+      ctx.fillStyle = 'rgba(220, 178, 120, 0.28)';
+      ctx.fillRect(-24, p * 11 + 1, 48, 2.2);
+      ctx.fillStyle = '#7c5531';
+    }
+    // Mooring pilings & warm dockside pier lantern
+    ctx.fillStyle = '#4e331b';
+    for (const [px, py] of [[-26, 4], [26, 4], [-26, 68], [26, 68]]) {
+      ctx.beginPath();
+      ctx.arc(px, py, 5.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#ffd978';
+    ctx.beginPath();
+    ctx.arc(26, 68, 3.8, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -256,12 +323,116 @@ export function renderSortedWorldEntities(ctx, state, dayPhase, time) {
 
   for (let i = 0; i < drawList.length; i++) {
     const item = drawList[i];
-    if (item.kind === 'node') renderResourceNode(ctx, item.ref, camera, dayPhase, time, player);
+    if (item.kind === 'node') renderResourceNode(ctx, item.ref, camera, dayPhase, time, player, state.worldRenderer.atlas);
     else if (item.kind === 'structure') renderStructure(ctx, item.ref, camera, dayPhase, time);
     else if (item.kind === 'pickup') renderPickup(ctx, item.ref, camera);
-    else if (item.kind === 'creature') renderCreature(ctx, item.ref, camera, time);
-    else if (item.kind === 'player') renderPlayer(ctx, item.ref, inventory, camera, time);
+    else if (item.kind === 'creature') renderOriginalCreature(ctx, item.ref, camera, time);
+    else if (item.kind === 'player') renderPlayerRanger(ctx, item.ref, inventory, camera, time);
   }
+}
+
+function renderElevatedCliffLandmark(ctx, x, y, time) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Deep cliff base shadow
+  ctx.fillStyle = 'rgba(8, 16, 18, 0.42)';
+  ctx.beginPath();
+  ctx.ellipse(6, 48, 128, 34, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Vertical chiseled 2.5D basalt cliff strata wall
+  const rockGrad = ctx.createLinearGradient(0, -10, 0, 48);
+  rockGrad.addColorStop(0, '#5a686e');
+  rockGrad.addColorStop(0.5, '#3b464d');
+  rockGrad.addColorStop(1, '#232c30');
+  ctx.fillStyle = rockGrad;
+  ctx.strokeStyle = '#141a1d';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(-118, 34);
+  ctx.lineTo(-104, -14);
+  ctx.lineTo(106, -18);
+  ctx.lineTo(122, 34);
+  ctx.quadraticCurveTo(0, 56, -118, 34);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Vertical rock fissure lines
+  ctx.strokeStyle = 'rgba(16, 22, 26, 0.65)';
+  ctx.lineWidth = 2;
+  for (const fx of [-72, -28, 34, 78]) {
+    ctx.beginPath();
+    ctx.moveTo(fx, -12); ctx.lineTo(fx + 6, 36);
+    ctx.stroke();
+  }
+
+  // Lush overhanging emerald moss plateau cap
+  const mossGrad = ctx.createLinearGradient(0, -48, 0, 4);
+  mossGrad.addColorStop(0, '#789e4e');
+  mossGrad.addColorStop(1, '#416b3b');
+  ctx.fillStyle = mossGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, -18, 114, 30, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Animated foaming turquoise waterfall spilling down cliff face into misty pool!
+  const wfGrad = ctx.createLinearGradient(0, -14, 0, 52);
+  wfGrad.addColorStop(0, '#a6f4ff');
+  wfGrad.addColorStop(0.6, '#48b8cf');
+  wfGrad.addColorStop(1, '#dcfcff');
+  ctx.fillStyle = wfGrad;
+  ctx.beginPath();
+  ctx.moveTo(-14, -14);
+  ctx.lineTo(14, -14);
+  ctx.lineTo(20, 48);
+  ctx.lineTo(-20, 48);
+  ctx.closePath();
+  ctx.fill();
+
+  // Animated white water cascade foam streaks
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.lineWidth = 2.2;
+  for (let s = -1; s <= 1; s++) {
+    const off = ((time * 55 + s * 17) % 44);
+    ctx.beginPath();
+    ctx.moveTo(s * 7, -10 + off * 0.45);
+    ctx.lineTo(s * 9, 10 + off * 0.75);
+    ctx.stroke();
+  }
+  // Splash foam cloud at base of falls
+  ctx.fillStyle = 'rgba(216, 250, 255, 0.78)';
+  for (let f = -2; f <= 2; f++) {
+    const r = 6 + Math.sin(time * 7 + f * 1.4) * 2.5;
+    ctx.beginPath();
+    ctx.arc(f * 10, 48 + Math.abs(f) * 2, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Ancient moss-carved Emberfen Standing Waystone atop the plateau with glowing amber glyph!
+  ctx.fillStyle = '#4f5a61';
+  ctx.strokeStyle = '#1b2226';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(-66, -12);
+  ctx.lineTo(-58, -68);
+  ctx.lineTo(-46, -78);
+  ctx.lineTo(-34, -66);
+  ctx.lineTo(-28, -12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  const runeGlow = 0.75 + Math.sin(time * 3.6) * 0.25;
+  ctx.strokeStyle = `rgba(255, 186, 66, ${runeGlow})`;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(-47, -64); ctx.lineTo(-47, -26);
+  ctx.moveTo(-55, -52); ctx.lineTo(-47, -42); ctx.lineTo(-39, -52);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawGroundShadow(ctx, sx, sy, rx, ry, dayPhase) {
@@ -273,7 +444,7 @@ function drawGroundShadow(ctx, sx, sy, rx, ry, dayPhase) {
   ctx.restore();
 }
 
-function renderResourceNode(ctx, node, camera, dayPhase, time, player) {
+function renderResourceNode(ctx, node, camera, dayPhase, time, player, atlas) {
   const sx = node.x - camera.x;
   const sy = node.y - camera.y;
   const shake = node.hitFlash > 0 ? Math.sin(time * 55) * 3.5 : 0;
@@ -281,174 +452,38 @@ function renderResourceNode(ctx, node, camera, dayPhase, time, player) {
   ctx.save();
   ctx.translate(sx + shake, sy);
 
-  if (node.kind === 'bogBirch') {
-    const sc = node.scale;
-    const sway = Math.sin(time * 1.8 + node.swayPhase) * 3.2;
-    drawGroundShadow(ctx, 0, 4, 34 * sc, 18 * sc, dayPhase);
-
-    // Gnarled birch roots & pale-bark trunk
-    ctx.fillStyle = '#d4cbb8';
-    ctx.strokeStyle = '#3f3830';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-9 * sc, 8 * sc);
-    ctx.quadraticCurveTo(-6 * sc, -14 * sc, -4 * sc + sway * 0.25, -36 * sc);
-    ctx.lineTo(5 * sc + sway * 0.25, -36 * sc);
-    ctx.quadraticCurveTo(6 * sc, -14 * sc, 10 * sc, 8 * sc);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Birch bark stripes
-    ctx.strokeStyle = '#4c4237';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-5 * sc, -6 * sc); ctx.lineTo(2 * sc, -5 * sc);
-    ctx.moveTo(-3 * sc, -18 * sc); ctx.lineTo(4 * sc, -17 * sc);
-    ctx.stroke();
-
-    // Fade canopy slightly if player is walking behind it
-    const distP = Math.hypot(player.x - node.x, player.y - (node.y - 26));
-    if (distP < 56 && player.y < node.y) ctx.globalAlpha = 0.62;
-
-    // Multi-layered painterly foliage clusters (sage green + golden birch tips)
-    const leafColors = node.variant === 0
-      ? ['#2f5438', '#447244', '#6b944f', '#c7a454']
-      : node.variant === 1
-      ? ['#365a3c', '#537e47', '#899f4c', '#d4ae58']
-      : ['#2a4c36', '#3d6946', '#618b50', '#b59a4e'];
-
-    const blobs = [
-      { ox: -16, oy: -42, r: 22, c: leafColors[0] },
-      { ox: 15, oy: -40, r: 21, c: leafColors[0] },
-      { ox: 0, oy: -56, r: 25, c: leafColors[1] },
-      { ox: -11, oy: -52, r: 17, c: leafColors[2] },
-      { ox: 12, oy: -50, r: 16, c: leafColors[2] },
-      { ox: 2, oy: -62, r: 13, c: leafColors[3] },
-    ];
-    for (const b of blobs) {
-      ctx.fillStyle = b.c;
-      ctx.beginPath();
-      ctx.arc((b.ox + sway) * sc, b.oy * sc, b.r * sc, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  } else if (node.kind === 'fenWillow') {
-    // Weeping Fen-Willow: gnarled twisted trunk with drooping turquoise-olive willow curtains
-    const sc = node.scale;
-    const sway = Math.sin(time * 2.1 + node.swayPhase) * 4.2;
-    drawGroundShadow(ctx, 0, 5, 38 * sc, 20 * sc, dayPhase);
-
-    ctx.fillStyle = '#5c4b3c';
-    ctx.strokeStyle = '#241c16';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-11 * sc, 9 * sc);
-    ctx.quadraticCurveTo(-5 * sc, -14 * sc, -6 * sc, -36 * sc);
-    ctx.lineTo(7 * sc, -36 * sc);
-    ctx.quadraticCurveTo(5 * sc, -14 * sc, 12 * sc, 9 * sc);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+  if (node.kind === 'bogBirch' || node.kind === 'fenWillow' || node.kind === 'amberPine') {
+    const sc = node.scale * 0.78;
+    const sway = Math.sin(time * 1.8 + node.swayPhase) * 0.032;
+    drawGroundShadow(ctx, 0, 5, 36 * sc, 19 * sc, dayPhase);
 
     const distP = Math.hypot(player.x - node.x, player.y - (node.y - 26));
-    if (distP < 58 && player.y < node.y) ctx.globalAlpha = 0.62;
+    if (distP < 58 && player.y < node.y) ctx.globalAlpha = 0.64;
 
-    // Arching willow crown
-    ctx.fillStyle = '#2b594c';
-    ctx.beginPath();
-    ctx.ellipse(sway * 0.4, -46 * sc, 31 * sc, 22 * sc, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#477d66';
-    ctx.beginPath();
-    ctx.ellipse(sway * 0.5 - 4, -52 * sc, 23 * sc, 15 * sc, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Hanging weeping willow tendrils swaying gently
-    ctx.strokeStyle = '#6da683';
-    ctx.lineWidth = 2.6;
-    for (let f = -3; f <= 3; f++) {
-      const fx = f * 8.5 * sc;
-      ctx.beginPath();
-      ctx.moveTo(fx + sway * 0.3, -44 * sc);
-      ctx.quadraticCurveTo(fx + sway * 0.8, -22 * sc, fx + sway * 1.15, (-6 + Math.abs(f) * 3) * sc);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-  } else if (node.kind === 'amberPine') {
-    // Tall jagged highland Amber-Pine with layered dark spruce boughs & warm resin cones
-    const sc = node.scale;
-    const sway = Math.sin(time * 1.5 + node.swayPhase) * 2.4;
-    drawGroundShadow(ctx, 0, 5, 32 * sc, 17 * sc, dayPhase);
-
-    ctx.fillStyle = '#5c3c24';
-    ctx.strokeStyle = '#21150c';
-    ctx.lineWidth = 2;
-    ctx.fillRect(-6 * sc, -16 * sc, 12 * sc, 25 * sc);
-    ctx.strokeRect(-6 * sc, -16 * sc, 12 * sc, 25 * sc);
-
-    const distP = Math.hypot(player.x - node.x, player.y - (node.y - 30));
-    if (distP < 56 && player.y < node.y) ctx.globalAlpha = 0.62;
-
-    const tiers = [
-      { y: -12, w: 34, h: 28, c: '#1f4236' },
-      { y: -30, w: 28, h: 27, c: '#2a5642' },
-      { y: -48, w: 21, h: 26, c: '#3b6f4e' },
-      { y: -64, w: 13, h: 20, c: '#5c8b58' },
-    ];
-    for (const t of tiers) {
-      ctx.fillStyle = t.c;
-      ctx.strokeStyle = '#14261f';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo((-t.w + sway * 0.3) * sc, t.y * sc);
-      ctx.lineTo((sway * 0.8) * sc, (t.y - t.h) * sc);
-      ctx.lineTo((t.w + sway * 0.3) * sc, t.y * sc);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    // Warm amber sap beads glinting on boughs
-    ctx.fillStyle = '#ebb04a';
-    ctx.beginPath();
-    ctx.arc(-8 * sc, -24 * sc, 2.8 * sc, 0, Math.PI * 2);
-    ctx.arc(7 * sc, -38 * sc, 2.5 * sc, 0, Math.PI * 2);
-    ctx.fill();
+    const bank = node.kind === 'bogBirch' ? atlas.birch : node.kind === 'fenWillow' ? atlas.willow : atlas.pine;
+    const sprite = bank[node.variant % bank.length];
+    ctx.save();
+    ctx.rotate(sway);
+    ctx.drawImage(
+      sprite.canvas,
+      -sprite.ax * sc,
+      -sprite.ay * sc,
+      sprite.canvas.width * sc,
+      sprite.canvas.height * sc
+    );
+    ctx.restore();
     ctx.globalAlpha = 1;
   } else if (node.kind === 'basaltOutcrop') {
-    const sc = node.scale;
-    drawGroundShadow(ctx, 0, 2, 28 * sc, 15 * sc, dayPhase);
-    ctx.fillStyle = '#4c5961';
-    ctx.strokeStyle = '#232a2f';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-24 * sc, 6 * sc);
-    ctx.lineTo(-16 * sc, -18 * sc);
-    ctx.lineTo(4 * sc, -24 * sc);
-    ctx.lineTo(22 * sc, -10 * sc);
-    ctx.lineTo(20 * sc, 10 * sc);
-    ctx.lineTo(-12 * sc, 14 * sc);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Lit flint facets
-    ctx.fillStyle = '#7e939e';
-    ctx.beginPath();
-    ctx.moveTo(-14 * sc, -14 * sc);
-    ctx.lineTo(4 * sc, -21 * sc);
-    ctx.lineTo(10 * sc, -4 * sc);
-    ctx.lineTo(-8 * sc, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#b9cbd4';
-    ctx.beginPath();
-    ctx.moveTo(-4 * sc, -17 * sc);
-    ctx.lineTo(4 * sc, -20 * sc);
-    ctx.lineTo(6 * sc, -10 * sc);
-    ctx.closePath();
-    ctx.fill();
+    const sc = node.scale * 0.72;
+    drawGroundShadow(ctx, 0, 4, 30 * sc, 16 * sc, dayPhase);
+    const sprite = atlas.basalt[node.variant % atlas.basalt.length];
+    ctx.drawImage(
+      sprite.canvas,
+      -sprite.ax * sc,
+      -sprite.ay * sc,
+      sprite.canvas.width * sc,
+      sprite.canvas.height * sc
+    );
   } else if (node.kind === 'emberVent') {
     drawGroundShadow(ctx, 0, 2, 26, 14, dayPhase);
     // Cracked dark peat-stone mound with glowing magma ember fissures
@@ -749,6 +784,29 @@ function renderStructure(ctx, s, camera, dayPhase, time) {
       ctx.lineTo(hw, y);
       ctx.stroke();
     }
+    // Warm glowing timber window beside the doorway + stone chimney puffing smoke!
+    ctx.fillStyle = '#ffcb6b';
+    ctx.strokeStyle = '#301d0e';
+    ctx.lineWidth = 1.8;
+    ctx.fillRect(-35, 5, 13, 12);
+    ctx.strokeRect(-35, 5, 13, 12);
+    ctx.beginPath();
+    ctx.moveTo(-28.5, 5); ctx.lineTo(-28.5, 17);
+    ctx.moveTo(-35, 11); ctx.lineTo(-22, 11);
+    ctx.stroke();
+
+    // Stone chimney & soft curling hearth smoke wisps
+    ctx.fillStyle = '#5c666c';
+    ctx.fillRect(16, -42, 11, 22);
+    ctx.strokeRect(16, -42, 11, 22);
+    for (let sm = 0; sm < 3; sm++) {
+      const phase = (time * 0.7 + sm * 0.33) % 1;
+      ctx.fillStyle = `rgba(218, 226, 232, ${((1 - phase) * 0.34).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(22 + Math.sin(time * 2 + sm) * 5 + phase * 10, -48 - phase * 26, 4 + phase * 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Crossed timber apex rafters + warm hanging fen-charm
     ctx.strokeStyle = '#4e3118';
     ctx.lineWidth = 4.2;
@@ -875,364 +933,14 @@ function renderPickup(ctx, p, camera) {
   ctx.restore();
 }
 
-function renderPlayer(ctx, player, inventory, camera, time) {
-  const sx = player.x - camera.x;
-  const sy = player.y - camera.y;
-  const bob = Math.sin(player.walkCycle) * 2.2;
-
-  ctx.save();
-  ctx.translate(sx, sy);
-  ctx.scale(1.18, 1.18);
-
-  // Soft shadow
-  ctx.fillStyle = 'rgba(6, 12, 14, 0.45)';
-  ctx.beginPath();
-  ctx.ellipse(0, 12, 18, 10, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Dodge trail halo
-  if (player.dodgeTimer > 0) {
-    ctx.strokeStyle = 'rgba(255, 224, 142, 0.72)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, 22, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // Swinging or held weapon (Flint Axe or glowing Ember Spear)
-  const weaponId = player.swingTimer > 0
-    ? player.swingWeapon
-    : inventory.tools.emberSpear ? 'emberSpear' : 'flintAxe';
-  const swingProg = player.swingTimer > 0 ? 1 - player.swingTimer / player.swingDuration : 0;
-  const weaponAngle = player.swingTimer > 0
-    ? player.swingAngle - 1.15 + swingProg * 2.3
-    : player.facing + 0.35;
-
-  ctx.save();
-  ctx.rotate(weaponAngle);
-  if (weaponId === 'emberSpear') {
-    // Long ash-wood spear with blazing ember-forged tip
-    ctx.strokeStyle = '#6c4424';
-    ctx.lineWidth = 4.2;
-    ctx.beginPath();
-    ctx.moveTo(-10, 0);
-    ctx.lineTo(44, 0);
-    ctx.stroke();
-
-    ctx.fillStyle = '#ffae3b';
-    ctx.strokeStyle = '#47210c';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(40, -6);
-    ctx.lineTo(58, 0);
-    ctx.lineTo(40, 6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#fff8cf';
-    ctx.beginPath();
-    ctx.moveTo(44, -2.5);
-    ctx.lineTo(54, 0);
-    ctx.lineTo(44, 2.5);
-    ctx.closePath();
-    ctx.fill();
-  } else {
-    // Flint Axe
-    ctx.strokeStyle = '#744b28';
-    ctx.lineWidth = 4.5;
-    ctx.beginPath();
-    ctx.moveTo(2, 0);
-    ctx.lineTo(30, 0);
-    ctx.stroke();
-    ctx.fillStyle = '#b4c6cf';
-    ctx.strokeStyle = '#222b30';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(22, -2);
-    ctx.lineTo(32, -12);
-    ctx.lineTo(36, 0);
-    ctx.lineTo(24, 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // Leather survival pack behind shoulders
-  ctx.save();
-  ctx.rotate(player.facing);
-  ctx.fillStyle = '#6b4527';
-  ctx.strokeStyle = '#24160b';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(-18, -11, 10, 22, 4);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-
-  // Oiled moss-green hooded fen-ranger cloak
-  ctx.fillStyle = player.hitFlash > 0 ? '#ff9d8f' : '#2e5c45';
-  ctx.strokeStyle = '#14261d';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.ellipse(0, bob * 0.4, 16, 14, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Briar Mantle bronze-stitched armor pauldrons when crafted!
-  if (inventory.tools.briarMantle) {
-    ctx.fillStyle = '#c28d42';
-    ctx.strokeStyle = '#3b260c';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.ellipse(-11, -3 + bob * 0.4, 6.5, 4.5, -0.4, 0, Math.PI * 2);
-    ctx.ellipse(11, -3 + bob * 0.4, 6.5, 4.5, 0.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // Amber scarf trim & hood
-  ctx.fillStyle = player.hitFlash > 0 ? '#ffe0d4' : '#c98838';
-  ctx.beginPath();
-  ctx.arc(0, -2 + bob * 0.4, 11, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = player.hitFlash > 0 ? '#ffffff' : '#3d7456';
-  ctx.strokeStyle = '#182b21';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.arc(Math.cos(player.facing) * 2, -4 + bob * 0.4, 10.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Crisp bright eyes looking toward facing direction
-  const fx = Math.cos(player.facing);
-  const fy = Math.sin(player.facing);
-  ctx.fillStyle = '#f5e4c3';
-  ctx.beginPath();
-  ctx.arc(fx * 6 - fy * 3, -4 + fy * 5 + fx * 3, 2.1, 0, Math.PI * 2);
-  ctx.arc(fx * 6 + fy * 3, -4 + fy * 5 - fx * 3, 2.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Handheld glowing Brass Lantern on off-hand side
-  const lx = Math.cos(player.facing + 0.9) * 15;
-  const ly = Math.sin(player.facing + 0.9) * 15;
-  if (inventory.tools.brassLantern) {
-    ctx.fillStyle = '#d4a348';
-    ctx.strokeStyle = '#33220b';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(lx, ly, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = `rgba(255, 240, 165, ${0.85 + Math.sin(time * 12) * 0.15})`;
-    ctx.beginPath();
-    ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.restore();
-}
-
-function renderCreature(ctx, c, camera, time) {
-  const sx = c.x - camera.x;
-  const sy = c.y - camera.y;
-  const flash = c.hitFlash > 0;
-
-  ctx.save();
-  ctx.translate(sx, sy);
-
-  // Ground shadow
-  ctx.fillStyle = 'rgba(4, 8, 12, 0.50)';
-  ctx.beginPath();
-  ctx.ellipse(0, c.radius * 0.65, c.radius * 1.25, c.radius * 0.65, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Crisp tactical aggro ring + directional attack telegraph wedge under hostile threats!
-  if (c.aggro) {
-    const pulse = 0.44 + Math.sin(time * 9 + c.id) * 0.22;
-    ctx.strokeStyle = c.kind === 'fenWraith'
-      ? `rgba(98, 228, 255, ${pulse.toFixed(3)})`
-      : c.lungeTimer > 0
-      ? 'rgba(255, 208, 92, 0.94)'
-      : `rgba(255, 86, 72, ${pulse.toFixed(3)})`;
-    ctx.lineWidth = c.lungeTimer > 0 ? 3.2 : 2.1;
-    ctx.beginPath();
-    ctx.ellipse(0, 6, c.radius * 1.48, c.radius * 0.92, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Forward lunge / slam telegraph wedge showing strike trajectory before impact
-    if (c.kind === 'mireStalker' || c.kind === 'peatHulk') {
-      ctx.save();
-      ctx.rotate(c.facing);
-      ctx.fillStyle = c.lungeTimer > 0 ? 'rgba(255, 190, 74, 0.28)' : 'rgba(255, 78, 66, 0.16)';
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, c.radius * 2.45, -0.48, 0.48);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  ctx.save();
-  ctx.scale(1.26, 1.26);
-  ctx.rotate(c.facing);
-
-  if (c.kind === 'mireStalker') {
-    // Lean 6-legged shadow predator with thorny bone antlers & luminous jade eyes
-    const legSwing = Math.sin(c.animPhase) * 6;
-    ctx.strokeStyle = flash ? '#ffde9e' : '#171529';
-    ctx.lineWidth = 3.6;
-    for (let l = -1; l <= 1; l++) {
-      const lx = l * 9;
-      ctx.beginPath();
-      ctx.moveTo(lx, -6); ctx.lineTo(lx + legSwing * (l === 0 ? -1 : 1), -25);
-      ctx.moveTo(lx, 6); ctx.lineTo(lx - legSwing * (l === 0 ? -1 : 1), 25);
-      ctx.stroke();
-    }
-
-    // Armored midnight-violet spine body (keeps dark contrast even on hit-flash rim!)
-    ctx.fillStyle = flash ? '#59335c' : '#261d3d';
-    ctx.strokeStyle = flash ? '#fff0b3' : '#967ee0';
-    ctx.lineWidth = flash ? 3.2 : 2.4;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 23, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Jagged pale-bone antler horns forward
-    ctx.strokeStyle = '#ebe3ca';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(14, -7); ctx.lineTo(31, -16); ctx.lineTo(25, -4);
-    ctx.moveTo(14, 7); ctx.lineTo(31, 16); ctx.lineTo(25, 4);
-    ctx.stroke();
-
-    // Luminous jade predator eyes with bright bloom halo (cuts through dusk!)
-    ctx.fillStyle = 'rgba(94, 255, 176, 0.38)';
-    ctx.beginPath();
-    ctx.arc(16, -4.5, 7.2, 0, Math.PI * 2);
-    ctx.arc(16, 4.5, 7.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#7effc4';
-    ctx.beginPath();
-    ctx.arc(16, -4.5, 3.9, 0, Math.PI * 2);
-    ctx.arc(16, 4.5, 3.9, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (c.kind === 'peatHulk') {
-    // Massive mossy-basalt siege brute with glowing molten amber core
-    const stomp = Math.sin(c.animPhase * 0.7) * 4;
-    ctx.fillStyle = flash ? '#6b4f3a' : '#353e37';
-    ctx.strokeStyle = flash ? '#ffe6a6' : '#141a16';
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    ctx.arc(17 + stomp, -23, 12.5, 0, Math.PI * 2);
-    ctx.arc(17 - stomp, 23, 12.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = flash ? '#5c4636' : '#3d473e';
-    ctx.beginPath();
-    ctx.ellipse(-2, 0, 28, 25, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#4c7844';
-    ctx.beginPath();
-    ctx.arc(-8, -14, 11, 0, Math.PI * 2);
-    ctx.arc(-8, 14, 11, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Glowing molten-amber cracked core on back & eyes
-    const pulse = 0.82 + Math.sin(time * 6 + c.id) * 0.18;
-    ctx.fillStyle = `rgba(255, 136, 28, ${pulse})`;
-    ctx.beginPath();
-    ctx.arc(-4, 0, 10.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff0a8';
-    ctx.beginPath();
-    ctx.arc(-4, 0, 5.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#ffbe42';
-    ctx.beginPath();
-    ctx.arc(19, -6, 3.6, 0, Math.PI * 2);
-    ctx.arc(19, 6, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (c.kind === 'fenWraith') {
-    const floatOff = Math.sin(time * 4 + c.id) * 4;
-    ctx.translate(floatOff, 0);
-
-    for (let t = -1; t <= 1; t++) {
-      ctx.strokeStyle = 'rgba(92, 226, 250, 0.72)';
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      ctx.moveTo(-6, t * 8);
-      ctx.quadraticCurveTo(-22, t * 15 + Math.sin(time * 7 + t) * 5, -36, t * 7);
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = flash ? '#82d8f0' : 'rgba(34, 134, 174, 0.92)';
-    ctx.strokeStyle = '#baf8ff';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.ellipse(2, 0, 19, 16, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#e0fdff';
-    ctx.beginPath();
-    ctx.arc(7, 0, 6.8, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    // Thorn-Boar: bristled russet hide & curved ivory tusks
-    ctx.fillStyle = flash ? '#9c6348' : '#734a36';
-    ctx.strokeStyle = '#24160e';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 21, 14, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.strokeStyle = '#f5ebd0';
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(15, -6); ctx.quadraticCurveTo(26, -12, 23, -2);
-    ctx.moveTo(15, 6); ctx.quadraticCurveTo(26, 12, 23, 2);
-    ctx.stroke();
-
-    ctx.fillStyle = '#1b1410';
-    ctx.beginPath();
-    ctx.arc(12, -5, 2.3, 0, Math.PI * 2);
-    ctx.arc(12, 5, 2.3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.restore();
-
-  // Crisp enemy health bar when hostile or wounded
-  if (c.hp < c.maxHp || c.aggro) {
-    const bw = c.kind === 'peatHulk' ? 58 : 46;
-    const by = -c.radius * 1.25 - 16;
-    ctx.fillStyle = 'rgba(10, 14, 18, 0.88)';
-    ctx.fillRect(-bw / 2 - 1, by - 1, bw + 2, 7);
-    ctx.fillStyle = c.kind === 'fenWraith' ? '#5edcff' : '#f0564a';
-    ctx.fillRect(-bw / 2, by, bw * (c.hp / c.maxHp), 5);
-  }
-  ctx.restore();
-}
-
 export function renderBuildPreview(ctx, state) {
   const { inventory, player, world, camera, input } = state;
   if (!inventory.selectedBlueprint || !player.alive) return;
 
   const spec = BUILD_BLUEPRINTS[inventory.selectedBlueprint];
   if (!spec) return;
-  const mouseWorldX = input.mouseX + camera.x;
-  const mouseWorldY = input.mouseY + camera.y;
-  const pt = getPlacementPoint(player, mouseWorldX, mouseWorldY, inventory.selectedBlueprint);
+  const mouseWorld = screenToWorld(camera, input.mouseX, input.mouseY);
+  const pt = getPlacementPoint(player, mouseWorld.x, mouseWorld.y, inventory.selectedBlueprint);
   const check = canPlaceStructure(world, inventory, inventory.selectedBlueprint, pt.x, pt.y, player);
 
   const sx = pt.x - camera.x;
@@ -1241,9 +949,8 @@ export function renderBuildPreview(ctx, state) {
   ctx.save();
   ctx.translate(sx, sy);
 
-  // Light / shelter radius ring preview
   if (spec.lightRadius || spec.shelterRadius) {
-    ctx.strokeStyle = check.ok ? 'rgba(255, 214, 116, 0.35)' : 'rgba(255, 96, 86, 0.25)';
+    ctx.strokeStyle = check.ok ? 'rgba(255, 214, 116, 0.42)' : 'rgba(255, 96, 86, 0.25)';
     ctx.setLineDash([8, 6]);
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -1252,7 +959,7 @@ export function renderBuildPreview(ctx, state) {
     ctx.setLineDash([]);
   }
 
-  ctx.fillStyle = check.ok ? 'rgba(110, 232, 152, 0.32)' : 'rgba(242, 92, 82, 0.32)';
+  ctx.fillStyle = check.ok ? 'rgba(110, 232, 152, 0.34)' : 'rgba(242, 92, 82, 0.32)';
   ctx.strokeStyle = check.ok ? '#8ef5b2' : '#ff7b70';
   ctx.lineWidth = 2.6;
   ctx.beginPath();
@@ -1271,21 +978,58 @@ export function renderBuildPreview(ctx, state) {
   ctx.restore();
 }
 
-export function renderAtmosphericWeather(ctx, weather, weatherProfile, camera, time) {
+export function renderAtmosphericWeather(ctx, weather, weatherProfile, camera, time, dayPhase) {
   const { width, height } = camera;
   ctx.save();
+
+  // Warm diagonal sunlit god-rays during clear morning & afternoon
+  if (dayPhase && !dayPhase.isNight && !dayPhase.isDusk && weatherProfile.rainRate < 0.2) {
+    ctx.save();
+    for (let r = 0; r < 4; r++) {
+      const rx = 180 + r * 310;
+      const beam = ctx.createLinearGradient(rx, 0, rx + 240, height * 0.85);
+      beam.addColorStop(0, 'rgba(255, 236, 174, 0.14)');
+      beam.addColorStop(0.6, 'rgba(255, 224, 142, 0.05)');
+      beam.addColorStop(1, 'rgba(255, 224, 142, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(rx, 0);
+      ctx.lineTo(rx + 120, 0);
+      ctx.lineTo(rx + 360, height);
+      ctx.lineTo(rx + 190, height);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Drifting golden twilight fireflies at dusk & night
+  if (dayPhase && (dayPhase.isDusk || dayPhase.isNight)) {
+    for (let f = 0; f < 18; f++) {
+      const fx = ((f * 173 + Math.sin(time * 0.9 + f) * 46) % (width - 80)) + 40;
+      const fy = ((f * 127 + Math.cos(time * 1.1 + f * 1.7) * 38) % (height - 140)) + 70;
+      const glow = 0.35 + Math.sin(time * 3.8 + f * 2.1) * 0.35;
+      ctx.fillStyle = `rgba(255, 224, 118, ${(glow * 0.55).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 250, 210, ${glow.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   // Drifting translucent bog-mist bands
   if (weatherProfile.mistAlpha > 0.04) {
     const grad = ctx.createLinearGradient(0, 0, 0, height);
-    grad.addColorStop(0, `rgba(148, 178, 186, ${(weatherProfile.mistAlpha * 0.45).toFixed(3)})`);
+    grad.addColorStop(0, `rgba(148, 178, 186, ${(weatherProfile.mistAlpha * 0.42).toFixed(3)})`);
     grad.addColorStop(0.5, 'rgba(148, 178, 186, 0)');
-    grad.addColorStop(1, `rgba(116, 154, 166, ${(weatherProfile.mistAlpha * 0.65).toFixed(3)})`);
+    grad.addColorStop(1, `rgba(116, 154, 166, ${(weatherProfile.mistAlpha * 0.60).toFixed(3)})`);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
-    // Soft rolling mist wisps
-    ctx.fillStyle = `rgba(186, 212, 218, ${(weatherProfile.mistAlpha * 0.24).toFixed(3)})`;
+    ctx.fillStyle = `rgba(186, 212, 218, ${(weatherProfile.mistAlpha * 0.22).toFixed(3)})`;
     for (let i = 0; i < 6; i++) {
       const mx = ((i * 290 + weather.mistOffset * (0.7 + i * 0.15)) % (width + 420)) - 210;
       const my = 110 + i * 115 + Math.sin(time * 0.6 + i) * 24;

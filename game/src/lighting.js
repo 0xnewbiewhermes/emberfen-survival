@@ -170,11 +170,12 @@ export function renderDynamicLighting(ctx, lightField, camera, lights, dayPhase,
   lctx.fillRect(0, 0, lw, lh);
 
   lctx.globalCompositeOperation = 'destination-out';
+  const z = camera.zoom ?? 1;
   for (let i = 0; i < lights.length; i++) {
     const light = lights[i];
-    const sx = (light.x - camera.x) * scale;
-    const sy = (light.y - camera.y) * scale;
-    const sr = light.radius * scale;
+    const sx = (light.x - camera.x) * z * scale;
+    const sy = (light.y - camera.y) * z * scale;
+    const sr = light.radius * z * scale;
     if (sx + sr < -20 || sy + sr < -20 || sx - sr > lw + 20 || sy - sr > lh + 20) continue;
 
     const grad = lctx.createRadialGradient(sx, sy, sr * 0.08, sx, sy, sr);
@@ -192,19 +193,19 @@ export function renderDynamicLighting(ctx, lightField, camera, lights, dayPhase,
   ctx.save();
   ctx.drawImage(lightField.canvas, 0, 0, width, height);
 
-  // Warm golden firelight wash (source-over amber glaze preserves silhouettes while warming the hearth!)
+  // Warm golden firelight wash (rich Rembrandt amber hearth glow contrasting with twilight indigo!)
   ctx.globalCompositeOperation = 'source-over';
-  const warmScale = 0.25 + effectiveDarkness * 0.95;
+  const warmScale = 0.34 + effectiveDarkness * 1.15;
   for (let i = 0; i < lights.length; i++) {
     const light = lights[i];
-    const sx = light.x - camera.x;
-    const sy = light.y - camera.y;
-    const sr = light.radius * 0.85;
+    const sx = (light.x - camera.x) * z;
+    const sy = (light.y - camera.y) * z;
+    const sr = light.radius * 0.88 * z;
     if (sx + sr < -40 || sy + sr < -40 || sx - sr > width + 40 || sy - sr > height + 40) continue;
 
     const grad = ctx.createRadialGradient(sx, sy, sr * 0.05, sx, sy, sr);
-    grad.addColorStop(0, light.bloomColor.replace(/[\d.]+\)$/, (m) => `${Math.min(0.26, parseFloat(m) * 1.65 * warmScale).toFixed(3)})`));
-    grad.addColorStop(0.55, light.bloomColor.replace(/[\d.]+\)$/, (m) => `${Math.min(0.14, parseFloat(m) * 0.72 * warmScale).toFixed(3)})`));
+    grad.addColorStop(0, light.bloomColor.replace(/[\d.]+\)$/, (m) => `${Math.min(0.32, parseFloat(m) * 1.95 * warmScale).toFixed(3)})`));
+    grad.addColorStop(0.55, light.bloomColor.replace(/[\d.]+\)$/, (m) => `${Math.min(0.16, parseFloat(m) * 0.85 * warmScale).toFixed(3)})`));
     grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();

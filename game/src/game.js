@@ -111,6 +111,7 @@ export function renderFrame(ctx, state) {
 
   ctx.save();
   ctx.translate(camera.shakeX, camera.shakeY);
+  ctx.scale(camera.zoom, camera.zoom);
   renderWorldTerrain(ctx, worldRenderer, world, camera, time);
   renderBuildPreview(ctx, state);
   renderSortedWorldEntities(ctx, state, dayPhase, time);
@@ -118,10 +119,11 @@ export function renderFrame(ctx, state) {
 
   const lights = collectDynamicLights(state, time);
   renderDynamicLighting(ctx, lightField, camera, lights, dayPhase, weatherProfile, weather.lightningFlash);
-  renderAtmosphericWeather(ctx, weather, weatherProfile, camera, time);
+  renderAtmosphericWeather(ctx, weather, weatherProfile, camera, time, dayPhase);
 
   ctx.save();
   ctx.translate(camera.shakeX, camera.shakeY);
+  ctx.scale(camera.zoom, camera.zoom);
   renderParticles(ctx, particles, camera);
   ctx.restore();
 

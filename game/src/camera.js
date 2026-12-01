@@ -1,13 +1,15 @@
-// Smooth follow camera with mouse look-ahead, trauma screen shake, and off-screen threat projection.
+// Smooth follow camera with 2.5D cinematic zoom, mouse look-ahead, trauma shake, and threat edge projection.
 
 import { WORLD_CONFIG } from './config.js';
 
 export function createCamera(width = WORLD_CONFIG.viewportWidth, height = WORLD_CONFIG.viewportHeight) {
+  const zoom = 1.24;
   return {
-    x: WORLD_CONFIG.centerX - width / 2,
-    y: WORLD_CONFIG.centerY - height / 2,
+    x: WORLD_CONFIG.centerX - width / (2 * zoom),
+    y: WORLD_CONFIG.centerY - height / (2 * zoom),
     width,
     height,
+    zoom,
     shake: 0,
     shakeX: 0,
     shakeY: 0,
@@ -17,13 +19,28 @@ export function createCamera(width = WORLD_CONFIG.viewportWidth, height = WORLD_
   };
 }
 
-export function updateCamera(camera, player, world, input, dt, snap = false) {
-  // Subtle look-ahead toward cursor so the player sees danger before it closes in
-  const lookX = ((input.mouseX - camera.width * 0.5) / camera.width) * 115;
-  const lookY = ((input.mouseY - camera.height * 0.5) / camera.height) * 85;
+export function screenToWorld(camera, sx, sy) {
+  return {
+    x: camera.x + sx / camera.zoom,
+    y: camera.y + sy / camera.zoom,
+  };
+}
 
-  const targetX = Math.max(0, Math.min(world.width - camera.width, player.x + lookX - camera.width * 0.5));
-  const targetY = Math.max(0, Math.min(world.height - camera.height, player.y + lookY - camera.height * 0.5));
+export function worldToScreen(camera, wx, wy) {
+  return {
+    x: (wx - camera.x) * camera.zoom,
+    y: (wy - camera.y) * camera.zoom,
+  };
+}
+
+export function updateCamera(camera, player, world, input, dt, snap = false) {
+  const viewW = camera.width / camera.zoom;
+  const viewH = camera.height / camera.zoom;
+  const lookX = ((input.mouseX - camera.width * 0.5) / camera.width) * 90;
+  const lookY = ((input.mouseY - camera.height * 0.5) / camera.height) * 68;
+
+  const targetX = Math.max(0, Math.min(world.width - viewW, player.x + lookX - viewW * 0.5));
+  const targetY = Math.max(0, Math.min(world.height - viewH, player.y + lookY - viewH * 0.5));
 
   if (snap) {
     camera.x = targetX;
@@ -48,28 +65,25 @@ export function updateCamera(camera, player, world, input, dt, snap = false) {
 
 export function getOffscreenThreatMarkers(camera, world, player) {
   const markers = [];
-  const margin = 48;
+  const margin = 54;
   const cx = camera.width * 0.5;
   const cy = camera.height * 0.5;
 
   for (let i = 0; i < world.creatures.length; i++) {
     const c = world.creatures[i];
     if (c.hp <= 0 || !c.aggro) continue;
-    const sx = c.x - camera.x;
-    const sy = c.y - camera.y;
-    const onScreen = sx > 28 && sx < camera.width - 28 && sy > 28 && sy < camera.height - 28;
-    if (onScreen) continue;
+    const sx = (c.x - camera.x) * camera.zoom;
+    const sy = (c.y - camera.y) * camera.zoom;
+    if (sx > 24 && sx < camera.width - 24 && sy > 24 && sy < camera.height - 24) continue;
 
     const dist = Math.hypot(c.x - player.x, c.y - player.y);
-    if (dist > 920) continue;
+    if (dist > 960) continue;
 
     const ang = Math.atan2(sy - cy, sx - cx);
     const cos = Math.cos(ang);
     const sin = Math.sin(ang);
-    const halfW = cx - margin;
-    const halfH = cy - margin;
-    const tx = Math.abs(cos) > 0.001 ? halfW / Math.abs(cos) : Infinity;
-    const ty = Math.abs(sin) > 0.001 ? halfH / Math.abs(sin) : Infinity;
+    const tx = Math.abs(cos) > 0.001 ? (cx - margin) / Math.abs(cos) : Infinity;
+    const ty = Math.abs(sin) > 0.001 ? (cy - margin) / Math.abs(sin) : Infinity;
     const t = Math.min(tx, ty);
 
     markers.push({
@@ -79,7 +93,7 @@ export function getOffscreenThreatMarkers(camera, world, player) {
       dist,
       kind: c.kind,
       name: c.name,
-      urgency: Math.max(0.25, 1 - dist / 920),
+      urgency: Math.max(0.3, 1 - dist / 960),
     });
   }
   return markers;

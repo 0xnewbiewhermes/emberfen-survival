@@ -5,7 +5,7 @@ import { spawnStructureDirect } from './building.js';
 import { createCreature } from './creatures.js';
 import { setWeatherKind } from './weather.js';
 import { selectHotbarSlot, selectBlueprintDirect } from './inventory.js';
-import { updateCamera } from './camera.js';
+import { updateCamera, worldToScreen } from './camera.js';
 
 function populateCampBase(world, cx, cy, includeFullFort = true, brazierTier = 1) {
   spawnStructureDirect(world, 'campfire', cx - 82, cy + 8, {
@@ -56,22 +56,19 @@ export function applyDeterministicShotScene(shotName, state, stepFn) {
   particles.texts.length = 0;
 
   if (shotName === 'day') {
-    // Sunlit Morning Exploration & Resource Gathering beside the birch glade & fen lagoon
+    // CHAPTER 2: Sunlit Morning Expedition by the Eastern Waterfall Cliff & Birch Ridge (distinct biome shot!)
     dayNight.day = 2;
     dayNight.progress = 0.34;
     setWeatherKind(weather, 'clear');
 
     populateCampBase(world, cx, cy, false);
-    spawnStructureDirect(world, 'palisade', cx + 82, cy - 76);
-    spawnStructureDirect(world, 'palisade', cx + 114, cy - 48);
+    const expX = cx + 410;
+    const expY = cy + 36;
+    const birch = world.nodes.find((n) => (n.kind === 'bogBirch' || n.kind === 'amberPine') && Math.hypot(n.x - expX, n.y - expY) < 165)
+      ?? { x: expX + 42, y: expY + 8, maxHp: 75 };
 
-    // Find a clean sunlit birch tree on the south-eastern glade edge overlooking the fen water
-    const birch = world.nodes.find((n) => n.kind === 'bogBirch' && n.x > cx + 80 && n.x < cx + 290 && n.y > cy + 20 && n.y < cy + 210)
-      ?? world.nodes.find((n) => n.kind === 'bogBirch' && Math.hypot(n.x - cx, n.y - cy) < 300)
-      ?? { x: cx + 190, y: cy + 95, maxHp: 75 };
-
-    player.x = birch.x - 48;
-    player.y = birch.y + 18;
+    player.x = birch.x - 44;
+    player.y = birch.y + 14;
     player.facing = Math.atan2(birch.y - player.y, birch.x - player.x);
     player.health = 96;
     player.hunger = 82;
@@ -95,18 +92,20 @@ export function applyDeterministicShotScene(shotName, state, stepFn) {
     };
     selectHotbarSlot(inventory, 0);
 
-    world.creatures.push(createCreature('thornBoar', cx + 290, cy + 44, { facing: 2.5 }));
-    world.creatures.push(createCreature('thornBoar', cx - 140, cy + 165, { facing: 0.3 }));
+    world.creatures.push(createCreature('thornBoar', expX - 110, expY + 94, { facing: 0.4 }));
+    world.creatures.push(createCreature('thornBoar', expX + 162, expY + 96, { facing: 2.7 }));
     world.pickups.push(
-      { x: birch.x + 28, y: birch.y + 26, resource: 'timber', amount: 2, bobPhase: 0.4, life: 40 },
-      { x: cx + 44, y: cy + 116, resource: 'berries', amount: 1, bobPhase: 1.8, life: 40 }
+      { x: birch.x + 28, y: birch.y + 22, resource: 'timber', amount: 2, bobPhase: 0.4, life: 40 },
+      { x: expX - 58, y: expY + 42, resource: 'flint', amount: 2, bobPhase: 1.8, life: 40 }
     );
 
-    for (let i = 0; i < 16; i++) stepFn(1 / 60);
+    for (let i = 0; i < 14; i++) stepFn(1 / 60);
     particles.texts.length = 0;
-    updateCamera(camera, { x: cx + 38, y: cy + 88 }, world, { mouseX: 640, mouseY: 400 }, 1 / 60, true);
-    input.mouseX = birch.x - camera.x;
-    input.mouseY = birch.y - camera.y;
+    // Frame player chopping birch right beneath the foaming cliff waterfall & glowing ancient waystone!
+    updateCamera(camera, { x: expX + 32, y: expY + 12 }, world, { mouseX: 640, mouseY: 400 }, 1 / 60, true);
+    const bScr = worldToScreen(camera, birch.x, birch.y);
+    input.mouseX = bScr.x;
+    input.mouseY = bScr.y;
     player.swingWeapon = 'flintAxe';
     player.swingAngle = player.facing;
     player.swingTimer = 0.14;
@@ -117,7 +116,7 @@ export function applyDeterministicShotScene(shotName, state, stepFn) {
     particles.emitSlashWave(player.x + Math.cos(player.facing) * 18, player.y + Math.sin(player.facing) * 18, player.facing, 66, '#f4fbff');
     particles.emitWoodChips(birch.x, birch.y, '#d6a468', 14);
     particles.emitFloatingText(birch.x, birch.y - 42, '+3 Timber', '#ffe099', 1.2);
-    particles.emitFloatingText(cx + 44, cy + 88, '+2 Glowberry', '#92ffd8', 1.05);
+    particles.emitFloatingText(expX - 58, expY + 16, '+2 Flint', '#cbe6f5', 1.05);
     return;
   }
 
@@ -155,10 +154,11 @@ export function applyDeterministicShotScene(shotName, state, stepFn) {
 
     for (let i = 0; i < 20; i++) stepFn(1 / 60);
     particles.texts.length = 0;
-    updateCamera(camera, { x: cx + 24, y: cy + 16 }, world, { mouseX: 640, mouseY: 400 }, 1 / 60, true);
-    // Clean unobstructed placement spot south-east of campfire
-    input.mouseX = (cx + 42) - camera.x;
-    input.mouseY = (cy + 58) - camera.y;
+    updateCamera(camera, { x: cx + 82, y: cy + 16 }, world, { mouseX: 640, mouseY: 400 }, 1 / 60, true);
+    // Clean unobstructed placement spot south-east of campfire (worldToScreen aligned at 1.24x zoom!)
+    const placeScr = worldToScreen(camera, cx + 44, cy + 56);
+    input.mouseX = placeScr.x;
+    input.mouseY = placeScr.y;
     particles.emitFireEmbers(cx - 82, cy + 2, 9);
     particles.emitFloatingText(cx - 186, cy + 22, 'Workbench Active', '#ffe08a', 1.05);
     return;
@@ -212,9 +212,10 @@ export function applyDeterministicShotScene(shotName, state, stepFn) {
 
     for (let i = 0; i < 10; i++) stepFn(1 / 60);
     particles.texts.length = 0;
-    updateCamera(camera, { x: cx + 42, y: cy + 28 }, world, { mouseX: 640, mouseY: 400 }, 1 / 60, true);
-    input.mouseX = stalker.x - camera.x;
-    input.mouseY = stalker.y - camera.y;
+    updateCamera(camera, { x: cx + 38, y: cy + 20 }, world, { mouseX: 640, mouseY: 400 }, 1 / 60, true);
+    const sScr = worldToScreen(camera, stalker.x, stalker.y);
+    input.mouseX = sScr.x;
+    input.mouseY = sScr.y;
     player.facing = Math.atan2(stalker.y - player.y, stalker.x - player.x);
     player.swingWeapon = 'emberSpear';
     player.swingAngle = player.facing;
@@ -284,9 +285,10 @@ export function applyDeterministicShotScene(shotName, state, stepFn) {
 
   for (let i = 0; i < 12; i++) stepFn(1 / 60);
   particles.texts.length = 0;
-  updateCamera(camera, { x: cx + 24, y: cy + 36 }, world, { mouseX: 640, mouseY: 400 }, 1 / 60, true);
-  input.mouseX = stalker.x - camera.x;
-  input.mouseY = stalker.y - camera.y;
+  updateCamera(camera, { x: cx + 16, y: cy + 44 }, world, { mouseX: 640, mouseY: 400 }, 1 / 60, true);
+  const cScr = worldToScreen(camera, stalker.x, stalker.y);
+  input.mouseX = cScr.x;
+  input.mouseY = cScr.y;
   player.facing = Math.atan2(stalker.y - player.y, stalker.x - player.x);
   player.swingWeapon = 'emberSpear';
   player.swingAngle = player.facing;

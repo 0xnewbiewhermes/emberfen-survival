@@ -5,6 +5,7 @@ import { addResource, getActiveWeaponId } from './inventory.js';
 import { harvestResourceNode } from './world.js';
 import { spawnCreatureLoot } from './creatures.js';
 import { getPlacementPoint, placeStructure } from './building.js';
+import { screenToWorld } from './camera.js';
 
 function angleDiff(a, b) {
   let diff = ((a - b + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -18,9 +19,8 @@ export function performWeaponSwing(state) {
 
   // Blueprint placement mode on left click
   if (inventory.selectedBlueprint) {
-    const mouseWorldX = input.mouseX + camera.x;
-    const mouseWorldY = input.mouseY + camera.y;
-    const pt = getPlacementPoint(player, mouseWorldX, mouseWorldY, inventory.selectedBlueprint);
+    const mouseWorld = screenToWorld(camera, input.mouseX, input.mouseY);
+    const pt = getPlacementPoint(player, mouseWorld.x, mouseWorld.y, inventory.selectedBlueprint);
     const placed = placeStructure(world, inventory, player, inventory.selectedBlueprint, pt.x, pt.y);
     if (placed.placed) {
       particles.emitWoodChips(pt.x, pt.y, '#e2b678', 12);

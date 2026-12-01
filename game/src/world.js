@@ -47,10 +47,10 @@ export function sampleTerrainElevation(x, y, seed = 7) {
   const rx = x - WORLD_CONFIG.centerX;
   const ry = y - WORLD_CONFIG.centerY;
   // Scenic crescent lagoon curving gracefully south-west & south-east of the clearing with smooth ends
-  const lagoonCurveY = 268 + Math.sin(rx * 0.0052) * 56;
+  const lagoonCurveY = 232 + Math.sin(rx * 0.0052) * 48;
   const lagoonDist = Math.abs(ry - lagoonCurveY);
-  const lagoonSpan = Math.max(0, 1 - Math.pow(Math.abs(rx + 20) / 560, 2));
-  const lagoonCarve = lagoonSpan * Math.max(0, 1 - lagoonDist / 112) * 0.48;
+  const lagoonSpan = Math.max(0, 1 - Math.pow(Math.abs(rx + 20) / 580, 2));
+  const lagoonCarve = lagoonSpan * Math.max(0, 1 - lagoonDist / 116) * 0.50;
   // Secondary northern mire pond
   const northPondDist = Math.hypot(rx + 370, ry + 260);
   const northPondCarve = Math.max(0, 1 - northPondDist / 150) * 0.42;
@@ -111,7 +111,10 @@ export function generateWorld(seed = 7) {
     if (kind !== 'reedClump' && biome === 'shallowFen') return false;
 
     const distCamp = Math.hypot(x - WORLD_CONFIG.centerX, y - WORLD_CONFIG.centerY);
-    if (distCamp < 150) return false;
+    if (distCamp < 225) return false;
+    // Keep the two elevated waterfall cliff plateaus clear of overlapping trees/boulders
+    if (Math.hypot(x - (WORLD_CONFIG.centerX - 310), y - (WORLD_CONFIG.centerY - 196)) < 145) return false;
+    if (Math.hypot(x - (WORLD_CONFIG.centerX + 490), y - (WORLD_CONFIG.centerY - 40)) < 145) return false;
 
     for (let i = 0; i < nodes.length; i++) {
       const other = nodes[i];
@@ -152,19 +155,19 @@ export function generateWorld(seed = 7) {
     return true;
   }
 
-  // Hand-curated starter ring around the clearing with diverse tree & resource archetypes
+  // Hand-curated starter ring cleanly outside the fortified courtyard so nothing blocks structures
   const ringNodes = [
-    { kind: 'amberPine', ang: -2.42, dist: 225 },
-    { kind: 'bogBirch', ang: -1.65, dist: 235 },
-    { kind: 'fenWillow', ang: 2.38, dist: 220 },
-    { kind: 'fenWillow', ang: 0.88, dist: 245 },
-    { kind: 'amberPine', ang: -0.78, dist: 268 },
-    { kind: 'basaltOutcrop', ang: -0.45, dist: 220 },
-    { kind: 'basaltOutcrop', ang: 2.9, dist: 245 },
-    { kind: 'glowberryBush', ang: 0.32, dist: 190 },
-    { kind: 'glowberryBush', ang: -2.05, dist: 195 },
-    { kind: 'emberVent', ang: -1.12, dist: 252 },
-    { kind: 'emberVent', ang: 1.52, dist: 255 },
+    { kind: 'amberPine', ang: -2.42, dist: 252 },
+    { kind: 'bogBirch', ang: -1.65, dist: 258 },
+    { kind: 'fenWillow', ang: 2.38, dist: 252 },
+    { kind: 'fenWillow', ang: 0.72, dist: 268 },
+    { kind: 'amberPine', ang: -0.78, dist: 282 },
+    { kind: 'basaltOutcrop', ang: -0.45, dist: 245 },
+    { kind: 'basaltOutcrop', ang: 2.9, dist: 258 },
+    { kind: 'glowberryBush', ang: 0.34, dist: 238 },
+    { kind: 'glowberryBush', ang: -2.05, dist: 238 },
+    { kind: 'emberVent', ang: -1.12, dist: 268 },
+    { kind: 'emberVent', ang: 1.52, dist: 278 },
   ];
   for (const item of ringNodes) {
     tryAddNode(

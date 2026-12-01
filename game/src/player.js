@@ -4,6 +4,7 @@ import { SURVIVAL_RATES, WORLD_CONFIG } from './config.js';
 import { isShallowAt, isWaterAt } from './world.js';
 import { isNearLitCampfire, isUnderShelter } from './crafting.js';
 import { getPlayerDefenseProfile } from './progression.js';
+import { screenToWorld } from './camera.js';
 
 export function createPlayer(x = WORLD_CONFIG.centerX, y = WORLD_CONFIG.centerY + 46) {
   return {
@@ -62,10 +63,9 @@ export function updatePlayerMovement(player, input, world, camera, dt) {
   if (player.dodgeCooldown > 0) player.dodgeCooldown = Math.max(0, player.dodgeCooldown - dt);
   if (player.hitFlash > 0) player.hitFlash = Math.max(0, player.hitFlash - dt);
 
-  // Face mouse cursor in world coordinates
-  const mouseWorldX = input.mouseX + camera.x;
-  const mouseWorldY = input.mouseY + camera.y;
-  player.facing = Math.atan2(mouseWorldY - player.y, mouseWorldX - player.x);
+  // Face mouse cursor in zoomed world coordinates
+  const mouseWorld = screenToWorld(camera, input.mouseX, input.mouseY);
+  player.facing = Math.atan2(mouseWorld.y - player.y, mouseWorld.x - player.x);
 
   let moveX = (input.keys.d || input.keys.arrowright ? 1 : 0) - (input.keys.a || input.keys.arrowleft ? 1 : 0);
   let moveY = (input.keys.s || input.keys.arrowdown ? 1 : 0) - (input.keys.w || input.keys.arrowup ? 1 : 0);

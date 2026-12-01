@@ -66,12 +66,10 @@ export function renderSurvivalHud(ctx, state, dayPhase, weatherProfile, time) {
   renderGoalBanner(ctx, state, dayPhase, weatherProfile, 18, 162);
   renderDayNightDial(ctx, dayPhase, weatherProfile, player, camera.width * 0.5, 14);
   renderCompassMinimap(ctx, state, camera.width - 134, 16);
-  renderHotbarAndPouch(ctx, state, camera.width * 0.5, camera.height - 96);
+  renderHotbarAndPouch(ctx, state, camera.width * 0.5, camera.height - 100);
 
   if (state.craftOpen) {
-    renderCraftDrawer(ctx, state, camera.width - 332, 144);
-  } else {
-    renderCompactActionHints(ctx, state, 18, camera.height - 86);
+    renderCraftDrawer(ctx, state, camera.width - 442, 144);
   }
 
   if (state.screen === 'title') {
@@ -347,8 +345,14 @@ function renderCompassMinimap(ctx, state, x, y) {
   ctx.arc(cx, cy, r - 3, 0, Math.PI * 2);
   ctx.clip();
 
-  ctx.fillStyle = '#182b27';
+  ctx.fillStyle = '#183028';
   ctx.fillRect(x, y, size, size);
+
+  // Paint turquoise fen lagoon water curve onto compass minimap
+  ctx.fillStyle = '#1d5e72';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 20, 44, 12, -0.08, 0, Math.PI * 2);
+  ctx.fill();
 
   const mapRange = 900;
   const scale = (r - 6) / mapRange;
@@ -490,6 +494,16 @@ export function renderHotbarAndPouch(ctx, state, centerX, topY) {
   ctx.font = '11px Georgia, serif';
   ctx.fillStyle = '#c9b38c';
   ctx.fillText('Build & Cook', btnX + btnW * 0.5, btnY + 44);
+
+  // Whisper-clean 1-line inline controls footer directly beneath hotbar (keeps bottom-left open!)
+  ctx.font = 'bold 11px "Trebuchet MS", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(235, 220, 188, 0.85)';
+  ctx.strokeStyle = 'rgba(8, 10, 12, 0.88)';
+  ctx.lineWidth = 3;
+  const hint = 'WASD Move · LMB Swing / Harvest / Build · F Stoke Fire · E Eat · Space Dodge · C Workshop';
+  ctx.strokeText(hint, centerX, topY + 90);
+  ctx.fillText(hint, centerX, topY + 90);
 }
 
 function drawSlotIcon(ctx, id, cx, cy) {
@@ -531,83 +545,128 @@ function drawSlotIcon(ctx, id, cx, cy) {
       ctx.fillStyle = '#a87444';
       ctx.beginPath(); ctx.moveTo(ox - 3, 10); ctx.lineTo(ox - 3, -6); ctx.lineTo(ox, -12); ctx.lineTo(ox + 3, -6); ctx.lineTo(ox + 3, 10); ctx.closePath(); ctx.fill();
     }
-  } else if (id === 'lanternTower') {
+  } else if (id === 'lanternTower' || id === 'brassLantern') {
     ctx.fillStyle = '#8b5e34';
     ctx.fillRect(-2.5, -10, 5, 22);
     ctx.fillStyle = '#ffd972';
-    ctx.beginPath(); ctx.arc(0, -6, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -5, 6.8, 0, Math.PI * 2); ctx.fill();
+  } else if (id === 'briarMantle') {
+    ctx.fillStyle = '#c9933c';
+    ctx.strokeStyle = '#33200a';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-11, -8); ctx.lineTo(11, -8); ctx.lineTo(9, 4); ctx.lineTo(0, 12); ctx.lineTo(-9, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (id === 'palisadeGate') {
+    ctx.fillStyle = '#8b5c32';
+    ctx.fillRect(-11, -9, 4, 20);
+    ctx.fillRect(7, -9, 4, 20);
+    ctx.fillStyle = '#b8824c';
+    ctx.fillRect(-12, -11, 24, 4);
+    ctx.fillRect(-7, -3, 14, 7);
+  } else if (id === 'shelter') {
+    ctx.fillStyle = '#c49b4d';
+    ctx.beginPath(); ctx.moveTo(-12, 8); ctx.lineTo(0, -11); ctx.lineTo(12, 8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#382414';
+    ctx.fillRect(-4, 0, 8, 8);
+  } else if (id === 'workbench') {
+    ctx.fillStyle = '#9c6b3d';
+    ctx.fillRect(-12, -6, 24, 8);
+    ctx.fillStyle = '#684424';
+    ctx.fillRect(-10, 2, 4, 8);
+    ctx.fillRect(6, 2, 4, 8);
+  } else if (id === 'spikeTrap') {
+    ctx.fillStyle = '#7c512d';
+    ctx.fillRect(-11, 2, 22, 8);
+    ctx.fillStyle = '#d4e2ea';
+    for (const ox of [-7, 0, 7]) {
+      ctx.beginPath(); ctx.moveTo(ox - 3, 4); ctx.lineTo(ox, -8); ctx.lineTo(ox + 3, 4); ctx.closePath(); ctx.fill();
+    }
   } else {
-    ctx.fillStyle = '#d4a64a';
-    ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff9830';
+    ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff0a8';
+    ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
 
 export function renderCraftDrawer(ctx, state, x, y) {
   const { inventory, world, player } = state;
-  const items = getAvailableRecipes(inventory, world, player).slice(0, 12);
-  const w = 326;
-  const rowH = 38;
-  const h = 46 + items.length * rowH + 8;
-  drawOakPanel(ctx, x - 12, y - 6, w, h, 12);
+  const items = getAvailableRecipes(inventory, world, player).slice(0, 10);
+  const cols = 2;
+  const cardW = 200;
+  const cardH = 74;
+  const gap = 8;
+  const rows = Math.ceil(items.length / cols);
+  const w = cols * cardW + (cols - 1) * gap + 24;
+  const h = 48 + rows * (cardH + gap) + 6;
+  drawOakPanel(ctx, x, y, w, h, 12);
 
-  const bx = x - 12;
-  const by = y - 6;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = 'bold 15px Georgia, serif';
   ctx.fillStyle = '#fae5b8';
-  ctx.fillText('WORKSHOP & TIER-2 FORGE', bx + 14, by + 22);
-  ctx.font = '11px Georgia, serif';
+  ctx.fillText('WORKSHOP & TIER-2 FORGE', x + 14, y + 23);
+  ctx.font = 'bold 11px "Trebuchet MS", Arial, sans-serif';
   ctx.textAlign = 'right';
   ctx.fillStyle = '#c4ae86';
-  ctx.fillText('[C] Close', bx + w - 14, by + 22);
+  ctx.fillText('[C] CLOSE', x + w - 14, y + 23);
 
   state.uiHitboxes.craftRows = [];
 
   for (let i = 0; i < items.length; i++) {
     const { recipe, status } = items[i];
-    const ry = by + 42 + i * rowH;
-    const rx = bx + 10;
-    const rw = w - 20;
-    const rh = rowH - 4;
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const rx = x + 12 + col * (cardW + gap);
+    const ry = y + 44 + row * (cardH + gap);
 
-    state.uiHitboxes.craftRows.push({ x: rx, y: ry, w: rw, h: rh, recipeId: recipe.id });
+    state.uiHitboxes.craftRows.push({ x: rx, y: ry, w: cardW, h: cardH, recipeId: recipe.id });
 
-    ctx.fillStyle = status.ok ? 'rgba(62, 98, 62, 0.38)' : 'rgba(18, 15, 13, 0.65)';
+    ctx.fillStyle = status.ok ? 'rgba(54, 92, 58, 0.42)' : 'rgba(18, 15, 13, 0.68)';
     ctx.beginPath();
-    ctx.roundRect(rx, ry, rw, rh, 6);
+    ctx.roundRect(rx, ry, cardW, cardH, 8);
     ctx.fill();
-    ctx.strokeStyle = status.ok ? '#94e39e' : 'rgba(148, 118, 74, 0.36)';
-    ctx.lineWidth = status.ok ? 1.7 : 1;
+    ctx.strokeStyle = status.ok ? '#94e39e' : 'rgba(154, 122, 74, 0.38)';
+    ctx.lineWidth = status.ok ? 1.8 : 1.1;
     ctx.stroke();
 
-    // Tier pill badge (T2 / COOK / FORT)
-    const tag = recipe.tier ?? (recipe.category === 'cook' ? 'COOK' : recipe.category === 'build' ? 'FORT' : 'T1');
-    const tagColor = tag === 'T2' ? '#ffd46b' : tag === 'COOK' ? '#ff9e66' : '#a8d8b0';
-    ctx.fillStyle = 'rgba(10, 9, 8, 0.72)';
-    ctx.fillRect(rx + 6, ry + 8, 36, 18);
-    ctx.font = 'bold 9.5px "Trebuchet MS", Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = tagColor;
-    ctx.fillText(tag, rx + 24, ry + 17.5);
+    // Illustrated icon medallion on the left of each card
+    ctx.fillStyle = 'rgba(12, 10, 9, 0.78)';
+    ctx.beginPath();
+    ctx.roundRect(rx + 8, ry + 10, 38, 38, 7);
+    ctx.fill();
+    drawSlotIcon(ctx, recipe.yield.blueprint ?? recipe.yield.tool ?? recipe.yield.resource ?? 'campfire', rx + 27, ry + 29);
 
+    // Recipe name + Tier pill
+    const tag = recipe.tier ?? (recipe.category === 'cook' ? 'COOK' : recipe.category === 'build' ? 'FORT' : 'T1');
+    const tagColor = tag === 'T2' ? '#ffd46b' : tag === 'COOK' ? '#ff9e66' : '#a8e6b4';
     ctx.textAlign = 'left';
     ctx.font = 'bold 12.5px Georgia, serif';
-    ctx.fillStyle = status.ok ? '#fff4d8' : '#a89c8a';
-    ctx.fillText(recipe.name, rx + 48, ry + 11.5);
+    ctx.fillStyle = status.ok ? '#fff6de' : '#aba08e';
+    ctx.fillText(recipe.name, rx + 52, ry + 18);
 
+    // Compact ingredient cost chips (fits cleanly inside 200px card with generous margin)
+    const shortNames = { timber: 'Timber', flint: 'Flint', reed: 'Reed', ember: 'Ember', berries: 'Berry', rawMeat: 'Meat' };
     const costStr = Object.entries(recipe.cost)
-      .map(([k, v]) => `${v} ${RESOURCE_META[k]?.name ?? k}`)
+      .map(([k, v]) => `${v} ${shortNames[k] ?? RESOURCE_META[k]?.name ?? k}`)
       .join(' · ');
     ctx.font = '10.5px "Trebuchet MS", Arial, sans-serif';
-    ctx.fillStyle = status.ok ? '#d4ecc4' : '#968775';
-    ctx.fillText(costStr, rx + 48, ry + 25.5);
+    ctx.fillStyle = status.ok ? '#d2ecc0' : '#968875';
+    ctx.fillText(costStr, rx + 52, ry + 36);
+
+    // Bottom status + Tier footer row
+    ctx.font = 'bold 10px "Trebuchet MS", Arial, sans-serif';
+    ctx.fillStyle = tagColor;
+    ctx.fillText(tag, rx + 10, ry + 61);
 
     ctx.textAlign = 'right';
     ctx.font = 'bold 11px "Trebuchet MS", Arial, sans-serif';
     ctx.fillStyle = status.ok ? '#a8ffb8' : status.reason === 'Owned' || status.reason === 'Upgraded' ? '#ffd980' : '#d68a7a';
-    ctx.fillText(status.ok ? (recipe.yield.blueprint ? 'BUILD' : 'CRAFT') : status.reason.toUpperCase(), rx + rw - 8, ry + 18);
+    ctx.fillText(status.ok ? (recipe.yield.blueprint ? 'BUILD' : 'CRAFT') : status.reason.toUpperCase(), rx + cardW - 10, ry + 61);
   }
 }
 
