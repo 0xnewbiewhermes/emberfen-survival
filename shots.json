@@ -1,0 +1,6 @@
+[
+  { "name": "01_cover.jpg", "query": "?shot=cover&seed=7" },
+  { "name": "02_day_gather.jpg", "query": "?shot=day&seed=7" },
+  { "name": "03_craft_build.jpg", "query": "?shot=craft&seed=7" },
+  { "name": "04_night_threat.jpg", "query": "?shot=night&seed=7" }
+]
