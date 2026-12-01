@@ -7,8 +7,14 @@ import { setWeatherKind } from './weather.js';
 import { selectHotbarSlot, selectBlueprintDirect } from './inventory.js';
 import { updateCamera } from './camera.js';
 
-function populateCampBase(world, cx, cy, includeFullFort = true) {
-  spawnStructureDirect(world, 'campfire', cx - 82, cy + 8, { fuel: 88, roasting: true });
+function populateCampBase(world, cx, cy, includeFullFort = true, brazierTier = 1) {
+  spawnStructureDirect(world, 'campfire', cx - 82, cy + 8, {
+    tier: brazierTier,
+    name: brazierTier >= 2 ? 'Ember Brazier' : 'Campfire',
+    fuel: brazierTier >= 2 ? 124 : 88,
+    maxFuel: brazierTier >= 2 ? 140 : 100,
+    roasting: true,
+  });
   spawnStructureDirect(world, 'shelter', cx - 196, cy - 86);
   spawnStructureDirect(world, 'workbench', cx - 186, cy + 56);
 
@@ -16,12 +22,11 @@ function populateCampBase(world, cx, cy, includeFullFort = true) {
     spawnStructureDirect(world, 'lanternTower', cx + 18, cy - 134);
     spawnStructureDirect(world, 'lanternTower', cx - 44, cy + 124);
 
-    // Defensive timber palisade arc facing the eastern mire approach
+    // Defensive timber palisade arc with passable Timber Gate facing the eastern mire approach
     const wallPts = [
       [cx + 128, cy - 108],
       [cx + 162, cy - 76],
       [cx + 184, cy - 38],
-      [cx + 184, cy + 4],
       [cx + 166, cy + 46],
       [cx + 132, cy + 84],
       [cx - 64, cy - 142],
@@ -30,6 +35,7 @@ function populateCampBase(world, cx, cy, includeFullFort = true) {
     for (const [wx, wy] of wallPts) {
       spawnStructureDirect(world, 'palisade', wx, wy);
     }
+    spawnStructureDirect(world, 'palisadeGate', cx + 184, cy + 4);
     spawnStructureDirect(world, 'spikeTrap', cx + 228, cy - 18);
     spawnStructureDirect(world, 'spikeTrap', cx + 196, cy + 92);
   }
@@ -165,7 +171,7 @@ export function applyDeterministicShotScene(shotName, state, stepFn) {
     setWeatherKind(weather, 'storm');
     weather.lightningFlash = 0.12;
 
-    populateCampBase(world, cx, cy, true);
+    populateCampBase(world, cx, cy, true, 2);
     const frontWall = world.structures.find((s) => s.kind === 'palisade' && s.x > cx + 170);
     if (frontWall) {
       frontWall.hp = 96;
@@ -174,7 +180,7 @@ export function applyDeterministicShotScene(shotName, state, stepFn) {
 
     player.x = cx + 44;
     player.y = cy + 6;
-    player.health = 66;
+    player.health = 62;
     player.hunger = 58;
     player.warmth = 64;
     player.stamina = 58;
@@ -184,6 +190,7 @@ export function applyDeterministicShotScene(shotName, state, stepFn) {
     inventory.tools.flintAxe = true;
     inventory.tools.emberSpear = true;
     inventory.tools.brassLantern = true;
+    inventory.tools.briarMantle = true;
     inventory.resources = {
       timber: 9,
       flint: 6,
@@ -230,10 +237,10 @@ export function applyDeterministicShotScene(shotName, state, stepFn) {
 
   // Default: 'cover' — HERO TWILIGHT SIEGE (01_cover.jpg, 768x480 top slot on judge contact sheet!)
   dayNight.day = 3;
-  dayNight.progress = 0.785; // Dramatic Dusk golden hearth vs twilight indigo mist & fen lagoon!
+  dayNight.progress = 0.785; // Dramatic Dusk golden hearth vs twilight indigo mist & turquoise lagoon!
   setWeatherKind(weather, 'drizzle');
 
-  populateCampBase(world, cx, cy, true);
+  populateCampBase(world, cx, cy, true, 2);
 
   player.x = cx + 28;
   player.y = cy + 12;
@@ -248,6 +255,7 @@ export function applyDeterministicShotScene(shotName, state, stepFn) {
   inventory.tools.flintAxe = true;
   inventory.tools.emberSpear = true;
   inventory.tools.brassLantern = true;
+  inventory.tools.briarMantle = true;
   inventory.resources = {
     timber: 11,
     flint: 6,
@@ -297,4 +305,5 @@ export function applyDeterministicShotScene(shotName, state, stepFn) {
   particles.emitFloatingText(stalker.x, stalker.y - 44, '-30', '#ffd978', 1.3);
   particles.emitFloatingText(cx - 24, cy + 54, '+2 Timber', '#f5cb86', 1.05);
   particles.emitFloatingText(cx + 18, cy - 108, '+1 Ember', '#ffae52', 1.05);
+  particles.emitFloatingText(cx - 82, cy - 34, '[F] Stoke Hearth', '#ffd994', 0.88);
 }

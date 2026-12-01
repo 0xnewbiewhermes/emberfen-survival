@@ -2,6 +2,7 @@
 
 import { CRAFT_RECIPES } from './config.js';
 import { addResource, consumeResources, hasResources, selectBlueprintDirect } from './inventory.js';
+import { upgradeCampfireToBrazier } from './progression.js';
 
 export function isNearLitCampfire(world, x, y, range = 160) {
   for (let i = 0; i < world.structures.length; i++) {
@@ -35,6 +36,10 @@ export function isUnderShelter(world, x, y) {
 
 export function canCraftRecipe(recipe, inventory, world, player) {
   if (!recipe) return { ok: false, reason: 'Unknown' };
+  if (recipe.yield.upgrade === 'brazier') {
+    const hasT1Fire = world.structures.some((s) => s.kind === 'campfire' && (s.tier ?? 1) < 2);
+    if (!hasT1Fire) return { ok: false, reason: 'Upgraded' };
+  }
   if (recipe.yield.tool && inventory.tools[recipe.yield.tool]) {
     return { ok: false, reason: 'Owned' };
   }
@@ -61,6 +66,11 @@ export function craftItem(recipeId, inventory, world, player) {
   const recipe = CRAFT_RECIPES.find((r) => r.id === recipeId);
   const check = canCraftRecipe(recipe, inventory, world, player);
   if (!check.ok) return { crafted: false, reason: check.reason };
+
+  if (recipe.yield.upgrade === 'brazier') {
+    const up = upgradeCampfireToBrazier(world, inventory, player);
+    return up.upgraded ? { crafted: true, mode: 'upgrade', label: up.label } : { crafted: false, reason: up.reason };
+  }
 
   // Build recipes select the blueprint for placement (costs spent on placement)
   if (recipe.yield.blueprint) {

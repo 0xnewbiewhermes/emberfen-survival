@@ -231,7 +231,7 @@ export function updateCreatures(world, player, dayPhase, particles, camera, audi
 function creatureBlockedByPalisade(world, x, y, radius) {
   for (let i = 0; i < world.structures.length; i++) {
     const s = world.structures[i];
-    if (s.kind !== 'palisade') continue;
+    if (s.kind !== 'palisade' && s.kind !== 'palisadeGate') continue;
     if (Math.hypot(x - s.x, y - s.y) < radius + s.radius * 0.85) return true;
   }
   return false;

@@ -3,6 +3,7 @@
 import { SURVIVAL_RATES, WORLD_CONFIG } from './config.js';
 import { isShallowAt, isWaterAt } from './world.js';
 import { isNearLitCampfire, isUnderShelter } from './crafting.js';
+import { getPlayerDefenseProfile } from './progression.js';
 
 export function createPlayer(x = WORLD_CONFIG.centerX, y = WORLD_CONFIG.centerY + 46) {
   return {
@@ -124,7 +125,7 @@ export function collidesWorldSolid(world, x, y, radius) {
 
   for (let i = 0; i < world.structures.length; i++) {
     const s = world.structures[i];
-    if (s.kind === 'spikeTrap' || s.kind === 'shelter') continue;
+    if (s.kind === 'spikeTrap' || s.kind === 'shelter' || s.kind === 'palisadeGate') continue;
     const minDist = radius + s.radius * 0.82;
     if (Math.hypot(x - s.x, y - s.y) < minDist) return true;
   }
@@ -146,8 +147,11 @@ export function updateSurvivalVitals(player, inventory, world, dayPhase, weather
   for (let i = 0; i < world.structures.length; i++) {
     const s = world.structures[i];
     const dist = Math.hypot(player.x - s.x, player.y - s.y);
-    if (s.kind === 'campfire' && s.fuel > 0 && dist < 230) {
-      heatGain += SURVIVAL_RATES.campfireWarmthRate * (1 - dist / 260);
+    if (s.kind === 'campfire' && s.fuel > 0) {
+      const range = s.tier >= 2 ? 320 : 230;
+      if (dist < range) {
+        heatGain += SURVIVAL_RATES.campfireWarmthRate * (s.tier >= 2 ? 1.35 : 1.0) * (1 - dist / (range + 30));
+      }
     } else if (s.kind === 'lanternTower' && dist < 130) {
       heatGain += 8.5 * (1 - dist / 150);
     }
@@ -159,7 +163,8 @@ export function updateSurvivalVitals(player, inventory, world, dayPhase, weather
     heatGain += 5.5;
   }
 
-  let chillLoss = dayPhase.chillRate + weatherProfile.chillPenalty;
+  const defense = getPlayerDefenseProfile(inventory);
+  let chillLoss = (dayPhase.chillRate + weatherProfile.chillPenalty) * defense.chillMultiplier;
   if (player.isSheltered) {
     chillLoss *= 1 - SURVIVAL_RATES.shelterChillMitigation;
   }

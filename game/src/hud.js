@@ -4,6 +4,7 @@ import { BUILD_BLUEPRINTS, RESOURCE_META } from './config.js';
 import { getAvailableRecipes } from './crafting.js';
 import { getSlotBadgeCount } from './inventory.js';
 import { getOffscreenThreatMarkers } from './camera.js';
+import { evaluateCampTier, getPlayerDefenseProfile } from './progression.js';
 
 function drawOakPanel(ctx, x, y, w, h, radius = 10) {
   ctx.save();
@@ -47,9 +48,22 @@ function drawOakPanel(ctx, x, y, w, h, radius = 10) {
 export function renderSurvivalHud(ctx, state, dayPhase, weatherProfile, time) {
   const { player, inventory, camera } = state;
 
+  // Subtle crimson vignette pulse on screen edges when wounded or under night siege
+  if (player.alive && (player.health < 72 || player.hitFlash > 0)) {
+    const edgeAlpha = player.hitFlash > 0 ? 0.24 : Math.max(0.05, ((72 - player.health) / 72) * 0.16);
+    const vg = ctx.createRadialGradient(
+      camera.width * 0.5, camera.height * 0.5, camera.height * 0.36,
+      camera.width * 0.5, camera.height * 0.5, camera.width * 0.62
+    );
+    vg.addColorStop(0, 'rgba(180, 26, 22, 0)');
+    vg.addColorStop(1, `rgba(190, 32, 24, ${edgeAlpha.toFixed(3)})`);
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, camera.width, camera.height);
+  }
+
   renderThreatIndicators(ctx, state, time);
-  renderVitalsPanel(ctx, player, 18, 16);
-  renderGoalBanner(ctx, state, dayPhase, weatherProfile, 18, 158);
+  renderVitalsPanel(ctx, player, inventory, state.world, 18, 16);
+  renderGoalBanner(ctx, state, dayPhase, weatherProfile, 18, 162);
   renderDayNightDial(ctx, dayPhase, weatherProfile, player, camera.width * 0.5, 14);
   renderCompassMinimap(ctx, state, camera.width - 134, 16);
   renderHotbarAndPouch(ctx, state, camera.width * 0.5, camera.height - 96);
@@ -67,8 +81,8 @@ export function renderSurvivalHud(ctx, state, dayPhase, weatherProfile, time) {
   }
 }
 
-function renderVitalsPanel(ctx, player, x, y) {
-  drawOakPanel(ctx, x, y, 258, 134, 11);
+function renderVitalsPanel(ctx, player, inventory, world, x, y) {
+  drawOakPanel(ctx, x, y, 258, 138, 11);
 
   const meters = [
     { label: 'HEALTH', value: player.health, max: 100, color: '#d94d45', hi: '#ff8a80', icon: 'heart' },
@@ -79,15 +93,13 @@ function renderVitalsPanel(ctx, player, x, y) {
 
   for (let i = 0; i < meters.length; i++) {
     const m = meters[i];
-    const my = y + 16 + i * 28;
+    const my = y + 12 + i * 25;
     const barX = x + 42;
     const barW = 152;
-    const barH = 16;
+    const barH = 15;
 
-    // Thematic icon badge
-    drawVitalIcon(ctx, m.icon, x + 23, my + 8, m.hi);
+    drawVitalIcon(ctx, m.icon, x + 23, my + 7.5, m.hi);
 
-    // Bar trough
     ctx.fillStyle = '#120f0d';
     ctx.beginPath();
     ctx.roundRect(barX, my, barW, barH, 5);
@@ -96,7 +108,6 @@ function renderVitalsPanel(ctx, player, x, y) {
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // Bar fill
     const ratio = Math.max(0, Math.min(1, m.value / m.max));
     if (ratio > 0) {
       const grad = ctx.createLinearGradient(barX, my, barX, my + barH);
@@ -108,51 +119,62 @@ function renderVitalsPanel(ctx, player, x, y) {
       ctx.fill();
     }
 
-    // Crisp sans-serif label + numeric readout (razor legible even at 768x480!)
-    ctx.font = 'bold 12px "Trebuchet MS", Arial, sans-serif';
+    ctx.font = 'bold 11.5px "Trebuchet MS", Arial, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fff9eb';
     ctx.strokeStyle = 'rgba(10, 8, 6, 0.95)';
     ctx.lineWidth = 3.2;
-    ctx.strokeText(m.label, barX + 6, my + 8.5);
-    ctx.fillText(m.label, barX + 6, my + 8.5);
+    ctx.strokeText(m.label, barX + 6, my + 8);
+    ctx.fillText(m.label, barX + 6, my + 8);
 
-    ctx.font = 'bold 13.5px "Trebuchet MS", Arial, sans-serif';
+    ctx.font = 'bold 13px "Trebuchet MS", Arial, sans-serif';
     ctx.textAlign = 'right';
     ctx.fillStyle = m.value < 25 ? '#ff8b7d' : '#f7e6c4';
-    ctx.fillText(`${Math.round(m.value)}`, x + 245, my + 8.5);
+    ctx.fillText(`${Math.round(m.value)}`, x + 245, my + 8);
   }
+
+  // Bottom strip inside vitals panel: crisp plain-English Fort Tier & Armor rating
+  const campTier = evaluateCampTier(world, inventory);
+  const def = getPlayerDefenseProfile(inventory);
+  const fy = y + 122;
+  ctx.font = 'bold 11.5px "Trebuchet MS", Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = campTier.color;
+  ctx.fillText(`FORT TIER ${campTier.tier}`, x + 14, fy);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = def.armorRating > 0 ? '#ffd878' : '#8f8474';
+  ctx.fillText(def.armorRating > 0 ? `ARMOR ${def.armorRating}%` : 'ARMOR 0%', x + 244, fy);
 }
 
 function renderGoalBanner(ctx, state, dayPhase, weatherProfile, x, y) {
-  const hostiles = state.world.creatures.filter((c) => c.hp > 0 && c.aggro).length;
+  const hostiles = state.world.creatures.filter((c) => c.hp > 0 && c.aggro);
   const hasBench = state.world.structures.some((s) => s.kind === 'workbench');
   const hasShelter = state.world.structures.some((s) => s.kind === 'shelter');
 
   let badge = 'GOAL';
   let badgeColor = '#ffd578';
-  let text = 'Gather Timber & Flint · Craft Shelter';
-  if (hostiles > 0) {
+  let text = 'Gather Timber & Flint';
+  if (hostiles.length > 0) {
     badge = 'RAID';
     badgeColor = '#ff7266';
-    text = `Defend Hearth & Walls (${hostiles} Hostiles)`;
+    text = `${hostiles.length} Enemies Attacking`;
   } else if (!hasShelter) {
-    text = 'Build Reed Shelter before Rain & Night';
+    text = 'Build Shelter before Night';
   } else if (!hasBench) {
-    text = 'Build Workbench to forge Ember Spear';
+    text = 'Build Workbench for Gear';
   } else if (weatherProfile.rainRate > 0.2 && !state.player.isSheltered) {
     badge = 'DAMP';
     badgeColor = '#7dd8ff';
-    text = 'Seek Shelter or Stoke Campfire [F]';
+    text = 'Seek Shelter or Stoke [F]';
   } else {
-    text = 'Fortify Palisades & Stoke Hearth [F]';
+    text = 'Fortify Camp & Stoke Fire';
   }
 
   drawOakPanel(ctx, x, y, 258, 34, 8);
   ctx.fillStyle = 'rgba(12, 10, 8, 0.72)';
   ctx.beginPath();
-  ctx.roundRect(x + 8, y + 6, 46, 22, 5);
+  ctx.roundRect(x + 8, y + 6, 44, 22, 5);
   ctx.fill();
   ctx.strokeStyle = badgeColor;
   ctx.lineWidth = 1.2;
@@ -160,14 +182,29 @@ function renderGoalBanner(ctx, state, dayPhase, weatherProfile, x, y) {
 
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
-  ctx.font = 'bold 10.5px "Trebuchet MS", Arial, sans-serif';
+  ctx.font = 'bold 11px "Trebuchet MS", Arial, sans-serif';
   ctx.fillStyle = badgeColor;
-  ctx.fillText(badge, x + 31, y + 17.5);
+  ctx.fillText(badge, x + 30, y + 17.5);
 
   ctx.textAlign = 'left';
-  ctx.font = 'bold 11px Georgia, serif';
-  ctx.fillStyle = '#f2e2bf';
-  ctx.fillText(text, x + 60, y + 17.5);
+  ctx.font = 'bold 12px "Trebuchet MS", Arial, sans-serif';
+  ctx.fillStyle = '#f8ead0';
+  ctx.fillText(text, x + 58, y + 17.5);
+
+  // Color-coded creature pips on right side of RAID banner matching active threats!
+  if (hostiles.length > 0) {
+    const startPipX = x + 244 - (hostiles.length - 1) * 11;
+    for (let i = 0; i < Math.min(4, hostiles.length); i++) {
+      const k = hostiles[i].kind;
+      ctx.fillStyle = k === 'peatHulk' ? '#ff9d38' : k === 'fenWraith' ? '#6be8ff' : '#d86bff';
+      ctx.beginPath();
+      ctx.arc(startPipX + i * 11, y + 17.5, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#140f0c';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
 }
 
 function drawVitalIcon(ctx, kind, cx, cy, color) {
@@ -508,59 +545,69 @@ function drawSlotIcon(ctx, id, cx, cy) {
 
 export function renderCraftDrawer(ctx, state, x, y) {
   const { inventory, world, player } = state;
-  const items = getAvailableRecipes(inventory, world, player);
-  const w = 314;
-  const rowH = 44;
-  const h = 52 + items.length * rowH + 10;
-  drawOakPanel(ctx, x, y, w, h, 12);
+  const items = getAvailableRecipes(inventory, world, player).slice(0, 12);
+  const w = 326;
+  const rowH = 38;
+  const h = 46 + items.length * rowH + 8;
+  drawOakPanel(ctx, x - 12, y - 6, w, h, 12);
 
+  const bx = x - 12;
+  const by = y - 6;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 16px Georgia, serif';
+  ctx.font = 'bold 15px Georgia, serif';
   ctx.fillStyle = '#fae5b8';
-  ctx.fillText('WORKSHOP & BUILDING', x + 16, y + 24);
+  ctx.fillText('WORKSHOP & TIER-2 FORGE', bx + 14, by + 22);
   ctx.font = '11px Georgia, serif';
   ctx.textAlign = 'right';
   ctx.fillStyle = '#c4ae86';
-  ctx.fillText('[C] Close', x + w - 16, y + 24);
+  ctx.fillText('[C] Close', bx + w - 14, by + 22);
 
   state.uiHitboxes.craftRows = [];
 
   for (let i = 0; i < items.length; i++) {
     const { recipe, status } = items[i];
-    const ry = y + 46 + i * rowH;
-    const rx = x + 12;
-    const rw = w - 24;
-    const rh = rowH - 5;
+    const ry = by + 42 + i * rowH;
+    const rx = bx + 10;
+    const rw = w - 20;
+    const rh = rowH - 4;
 
     state.uiHitboxes.craftRows.push({ x: rx, y: ry, w: rw, h: rh, recipeId: recipe.id });
 
-    ctx.fillStyle = status.ok ? 'rgba(62, 92, 62, 0.34)' : 'rgba(18, 15, 13, 0.62)';
+    ctx.fillStyle = status.ok ? 'rgba(62, 98, 62, 0.38)' : 'rgba(18, 15, 13, 0.65)';
     ctx.beginPath();
-    ctx.roundRect(rx, ry, rw, rh, 7);
+    ctx.roundRect(rx, ry, rw, rh, 6);
     ctx.fill();
-    ctx.strokeStyle = status.ok ? '#8fd998' : 'rgba(148, 118, 74, 0.38)';
-    ctx.lineWidth = status.ok ? 1.8 : 1;
+    ctx.strokeStyle = status.ok ? '#94e39e' : 'rgba(148, 118, 74, 0.36)';
+    ctx.lineWidth = status.ok ? 1.7 : 1;
     ctx.stroke();
 
-    ctx.textAlign = 'left';
-    ctx.font = 'bold 13px Georgia, serif';
-    ctx.fillStyle = status.ok ? '#fff4d8' : '#a89c8a';
-    ctx.fillText(recipe.name, rx + 10, ry + 13);
+    // Tier pill badge (T2 / COOK / FORT)
+    const tag = recipe.tier ?? (recipe.category === 'cook' ? 'COOK' : recipe.category === 'build' ? 'FORT' : 'T1');
+    const tagColor = tag === 'T2' ? '#ffd46b' : tag === 'COOK' ? '#ff9e66' : '#a8d8b0';
+    ctx.fillStyle = 'rgba(10, 9, 8, 0.72)';
+    ctx.fillRect(rx + 6, ry + 8, 36, 18);
+    ctx.font = 'bold 9.5px "Trebuchet MS", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = tagColor;
+    ctx.fillText(tag, rx + 24, ry + 17.5);
 
-    // Ingredient summary
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 12.5px Georgia, serif';
+    ctx.fillStyle = status.ok ? '#fff4d8' : '#a89c8a';
+    ctx.fillText(recipe.name, rx + 48, ry + 11.5);
+
     const costStr = Object.entries(recipe.cost)
       .map(([k, v]) => `${v} ${RESOURCE_META[k]?.name ?? k}`)
       .join(' · ');
-    ctx.font = '11px Georgia, serif';
-    ctx.fillStyle = status.ok ? '#d2e6c0' : '#968775';
-    ctx.fillText(costStr, rx + 10, ry + 28);
+    ctx.font = '10.5px "Trebuchet MS", Arial, sans-serif';
+    ctx.fillStyle = status.ok ? '#d4ecc4' : '#968775';
+    ctx.fillText(costStr, rx + 48, ry + 25.5);
 
-    // Right status pill
     ctx.textAlign = 'right';
-    ctx.font = 'bold 11.5px Georgia, serif';
-    ctx.fillStyle = status.ok ? '#a8ffb8' : status.reason === 'Owned' ? '#ffd980' : '#d68a7a';
-    ctx.fillText(status.ok ? (recipe.yield.blueprint ? 'SELECT' : 'CRAFT') : status.reason.toUpperCase(), rx + rw - 10, ry + 20);
+    ctx.font = 'bold 11px "Trebuchet MS", Arial, sans-serif';
+    ctx.fillStyle = status.ok ? '#a8ffb8' : status.reason === 'Owned' || status.reason === 'Upgraded' ? '#ffd980' : '#d68a7a';
+    ctx.fillText(status.ok ? (recipe.yield.blueprint ? 'BUILD' : 'CRAFT') : status.reason.toUpperCase(), rx + rw - 8, ry + 18);
   }
 }
 
@@ -585,38 +632,42 @@ export function renderThreatIndicators(ctx, state, time) {
     ctx.save();
     ctx.translate(m.x, m.y);
 
-    // Glowing warning halo
-    ctx.fillStyle = `rgba(235, 64, 52, ${(0.32 * pulse * m.urgency).toFixed(3)})`;
+    // Bold pulsing screen-edge warning beacon & directional brass-crimson chevron
+    ctx.fillStyle = `rgba(245, 58, 46, ${(0.44 * pulse * m.urgency).toFixed(3)})`;
     ctx.beginPath();
-    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.arc(0, 0, 29, 0, Math.PI * 2);
     ctx.fill();
-
-    // Directional brass-and-crimson arrowhead
-    ctx.save();
-    ctx.rotate(m.angle);
-    ctx.fillStyle = '#ff5c4d';
-    ctx.strokeStyle = '#ffe2a6';
+    ctx.strokeStyle = `rgba(255, 198, 118, ${(0.82 * pulse).toFixed(3)})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(15, 0);
-    ctx.lineTo(-9, -10);
-    ctx.lineTo(-4, 0);
-    ctx.lineTo(-9, 10);
+    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(m.angle);
+    ctx.fillStyle = '#ff4f42';
+    ctx.strokeStyle = '#ffebb3';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(19, 0);
+    ctx.lineTo(-10, -12);
+    ctx.lineTo(-5, 0);
+    ctx.lineTo(-10, 12);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     ctx.restore();
 
-    // Threat name + distance tag
-    ctx.font = 'bold 11px "Trebuchet MS", Arial, sans-serif';
+    // Crisp incoming threat banner
+    ctx.font = 'bold 12px "Trebuchet MS", Arial, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffe2d8';
-    ctx.strokeStyle = 'rgba(10, 12, 14, 0.94)';
-    ctx.lineWidth = 3.2;
+    ctx.fillStyle = '#ffece4';
+    ctx.strokeStyle = 'rgba(10, 12, 14, 0.95)';
+    ctx.lineWidth = 3.6;
     const shortName = m.kind === 'peatHulk' ? 'HULK' : m.kind === 'fenWraith' ? 'WRAITH' : 'STALKER';
     const distLabel = `${shortName} ${Math.round(m.dist / 24)}m`;
-    ctx.strokeText(distLabel, 0, 24);
-    ctx.fillText(distLabel, 0, 24);
+    ctx.strokeText(distLabel, 0, 32);
+    ctx.fillText(distLabel, 0, 32);
     ctx.restore();
   }
 }

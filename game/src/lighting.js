@@ -42,14 +42,15 @@ export function collectDynamicLights(state, time) {
   for (let i = 0; i < world.structures.length; i++) {
     const s = world.structures[i];
     if (s.kind === 'campfire' && s.fuel > 0) {
-      const fuelRatio = Math.max(0.28, s.fuel / 100);
+      const fuelRatio = Math.max(0.28, s.fuel / (s.maxFuel || 100));
+      const tierBoost = s.tier >= 2 ? 1.24 : 1.0;
       const flick = 1 + Math.sin(time * 11.3 + s.id * 2.1) * 0.045 + Math.cos(time * 17.7 + s.id) * 0.025;
       lights.push({
         x: s.x,
         y: s.y - 4,
-        radius: (160 + 195 * fuelRatio) * flick,
+        radius: (160 + 195 * fuelRatio) * tierBoost * flick,
         color: 'rgba(255, 196, 102, 1.0)',
-        bloomColor: 'rgba(255, 142, 42, 0.14)',
+        bloomColor: s.tier >= 2 ? 'rgba(255, 152, 48, 0.17)' : 'rgba(255, 142, 42, 0.14)',
         intensity: 1.0,
       });
     } else if (s.kind === 'lanternTower') {

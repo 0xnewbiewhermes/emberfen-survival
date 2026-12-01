@@ -16,8 +16,8 @@ export function getPlacementPoint(player, mouseWorldX, mouseWorldY, blueprintId)
   let x = player.x + Math.cos(angle) * Math.max(46, clamped);
   let y = player.y + Math.sin(angle) * Math.max(46, clamped);
 
-  // Snap palisades and spike traps on a clean 36px tactical grid for tidy perimeters
-  if (blueprintId === 'palisade' || blueprintId === 'spikeTrap') {
+  // Snap palisades, gates, and spike traps on a clean 36px tactical grid for tidy perimeters
+  if (blueprintId === 'palisade' || blueprintId === 'palisadeGate' || blueprintId === 'spikeTrap') {
     x = Math.round(x / 36) * 36;
     y = Math.round(y / 36) * 36;
   }

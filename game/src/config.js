@@ -45,7 +45,8 @@ export const RESOURCE_META = {
 export const WEAPON_STATS = {
   hand: { id: 'hand', name: 'Fist', damage: 8, range: 54, arc: 1.1, cooldown: 0.36, harvestPower: 12 },
   flintAxe: { id: 'flintAxe', name: 'Flint Axe', damage: 17, range: 66, arc: 1.35, cooldown: 0.38, harvestPower: 34 },
-  emberSpear: { id: 'emberSpear', name: 'Ember Spear', damage: 30, range: 94, arc: 0.95, cooldown: 0.42, harvestPower: 18, ignite: true },
+  emberSpear: { id: 'emberSpear', name: 'Ember Spear', damage: 30, range: 96, arc: 1.0, cooldown: 0.40, harvestPower: 18, ignite: true },
+  cinderHalberd: { id: 'cinderHalberd', name: 'Cinder Halberd', damage: 42, range: 108, arc: 1.45, cooldown: 0.46, harvestPower: 28, ignite: true },
 };
 
 export const BUILD_BLUEPRINTS = {
@@ -69,6 +70,16 @@ export const BUILD_BLUEPRINTS = {
     cost: { timber: 3, reed: 1 },
     blocksMovement: true,
     desc: 'Timber barrier vs beasts',
+  },
+  palisadeGate: {
+    id: 'palisadeGate',
+    name: 'Timber Gate',
+    short: 'Gate',
+    radius: 24,
+    maxHp: 165,
+    cost: { timber: 4, flint: 1 },
+    blocksEnemiesOnly: true,
+    desc: 'Player-passable fort gate',
   },
   shelter: {
     id: 'shelter',
@@ -141,6 +152,7 @@ export const CRAFT_RECIPES = [
   {
     id: 'emberSpear',
     name: 'Ember Spear',
+    tier: 'T2',
     category: 'tool',
     requiresBench: true,
     cost: { timber: 3, flint: 2, ember: 2 },
@@ -148,12 +160,42 @@ export const CRAFT_RECIPES = [
     desc: 'Long reach flaming strike',
   },
   {
+    id: 'briarMantle',
+    name: 'Briar Mantle',
+    tier: 'T2',
+    category: 'armor',
+    requiresBench: true,
+    cost: { reed: 4, rawMeat: 2, ember: 2 },
+    yield: { tool: 'briarMantle' },
+    desc: '-30% dmg & +35% chill ward',
+  },
+  {
+    id: 'emberBrazier',
+    name: 'Ember Brazier',
+    tier: 'T2',
+    category: 'upgrade',
+    requiresFire: true,
+    cost: { ember: 3, flint: 3 },
+    yield: { upgrade: 'brazier' },
+    desc: 'Upgrades Hearth light & heat',
+  },
+  {
     id: 'brassLantern',
     name: 'Brass Lantern',
+    tier: 'T1',
     category: 'tool',
     cost: { flint: 2, ember: 2 },
     yield: { tool: 'brassLantern' },
     desc: 'Handheld light & chill ward',
+  },
+  {
+    id: 'palisadeGate',
+    name: 'Timber Gate',
+    tier: 'FORT',
+    category: 'build',
+    cost: BUILD_BLUEPRINTS.palisadeGate.cost,
+    yield: { blueprint: 'palisadeGate' },
+    desc: BUILD_BLUEPRINTS.palisadeGate.desc,
   },
   {
     id: 'campfire',

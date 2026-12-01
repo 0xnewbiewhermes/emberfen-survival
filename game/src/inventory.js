@@ -16,6 +16,7 @@ export function createInventory() {
       flintAxe: true,
       emberSpear: false,
       brassLantern: false,
+      briarMantle: false,
     },
     selectedSlot: 0,
     selectedBlueprint: null,
